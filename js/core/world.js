@@ -77,7 +77,7 @@
       ap: 0, evoCd: 0,
       regions: regions, links: links,
       research: { progress: 0, deployed: false, deployedDay: -1 },
-      aidPool: 0, aidPriority: -1, reliefReadyDay: 0,
+      aidPool: 0, aidPriority: -1, reliefReadyDay: 0, grantReadyDay: 0, advisoryReadyDay: 0,
       mods: [], eventCd: {},
       rngS: rng.getState(), rngEv: rngEv.getState(), rngEvo: rngEvo.getState(),
       hist: { t: [], inf: [], dead: [], cure: [], aw: [], pop: [] },
@@ -141,6 +141,8 @@
       links: w.links.map(function (l) { return l.cls; }),
       research: w.research, aidPool: w.aidPool, aidPriority: w.aidPriority | 0,
       reliefReadyDay: w.reliefReadyDay || 0,
+      grantReadyDay: w.grantReadyDay || 0,
+      advisoryReadyDay: w.advisoryReadyDay || 0,
       mods: w.mods, eventCd: w.eventCd,
       rng: [w.rngS, w.rngEv, w.rngEvo],
       hist: w.hist, news: w.news, evoLog: w.evoLog,
@@ -184,6 +186,8 @@
     w.aidPriority = (typeof o.aidPriority === 'number' && isFinite(o.aidPriority) &&
       o.aidPriority >= -1 && o.aidPriority < R.length) ? (o.aidPriority | 0) : -1;
     w.reliefReadyDay = Number.isSafeInteger(o.reliefReadyDay) && o.reliefReadyDay >= 0 ? o.reliefReadyDay : 0;
+    w.grantReadyDay = Number.isSafeInteger(o.grantReadyDay) && o.grantReadyDay >= 0 ? o.grantReadyDay : 0;
+    w.advisoryReadyDay = Number.isSafeInteger(o.advisoryReadyDay) && o.advisoryReadyDay >= 0 ? o.advisoryReadyDay : 0;
     w.mods = Array.isArray(o.mods) ? o.mods : [];
     w.eventCd = o.eventCd || {};
     w.rngS = o.rng[0] >>> 0; w.rngEv = o.rng[1] >>> 0; w.rngEvo = o.rng[2] >>> 0;
@@ -216,7 +220,7 @@
     if (typeof idx !== 'number' || !isFinite(idx) || (idx | 0) !== idx || idx < 0 || idx >= MW.REGIONS.length) return false;
     if (w.aidPriority === idx) return true; // 幂等
     w.aidPriority = idx | 0;
-    MW.pushNews(w, '援助', MW.T('aidprio.on', '观察者指示：{r}获得援助优先权', { r: MW.regionName(idx) }), 1);
+    MW.pushNews(w, '援助', MW.T('aidprio.on', '观察者指示：{r}获得援助优先权', { r: MW.regionName(idx) }), 1, idx);
     return true;
   };
 

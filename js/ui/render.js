@@ -15,6 +15,8 @@
     view: { x: 0, y: 0, s: 1 },      // 视图：平移+缩放（世界坐标系：x[0,1],y[0,1]）
     world: null,
     quality: 2,
+    lens: 'inf',     // 地图视角：'inf' 感染 | 'alert' 警觉封锁 | 'med' 医疗援助
+    _animView: null, // 平滑视角插值目标
     // 区域视觉缓存
     rc: [],        // {cx,cy,r, col:{r,g,b}, tcol, prev, alphaC}
     fx: [],        // 涟漪池
@@ -69,7 +71,46 @@
     R.view.s = s * 1.06;
     R.view.x = (R.W - WS.w * R.view.s) / 2;
     R.view.y = (R.H - WS.h * R.view.s) / 2 + 14;
+    R._animView = null;
     R.needStatic = true;
+  };
+  R.resetView = function () {
+    R.fitView();
+    R.reproject();
+  };
+  R.setLens = function (lens) {
+    if (lens !== 'inf' && lens !== 'alert' && lens !== 'med') return;
+    R.lens = lens;
+    R.lastSimDay = -1;
+    R._labels.day = -1;
+    if (R.world) R.onSimTick(R.world);
+  };
+  R.focusRegion = function (id) {
+    if (typeof id !== 'number' || id < 0 || id >= MW.REGIONS.length) return;
+    R.sel = id;
+    var rd = MW.REGIONS[id];
+    var targetS = Math.max(R.view.s, 1.35);
+    var drawerEl = typeof document !== 'undefined' ? document.getElementById('drawer') : null;
+    var drawerOpen = drawerEl && !drawerEl.classList.contains('hidden');
+    var visW = drawerOpen && R.W > 600 ? (R.W - 340) : R.W;
+    var xNorm = (rd.lon - LON_MIN) / (LON_MAX - LON_MIN);
+    var yNorm = (LAT_MAX - rd.lat) / (LAT_MAX - LAT_MIN);
+    var tx = visW * 0.5 - xNorm * WS.w * targetS;
+    var ty = R.H * 0.5 - yNorm * WS.h * targetS;
+    var reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || R.quality === 0) {
+      R.view.s = targetS; R.view.x = tx; R.view.y = ty;
+      R._animView = null;
+      R.needStatic = true;
+      R.reproject();
+    } else {
+      R._animView = { x: tx, y: ty, s: targetS };
+    }
+    var rc = R.rc[id];
+    if (rc && R.quality > 0) {
+      var p = px(rd.lon, rd.lat);
+      addFx(p[0], p[1], 1.35, '#90c8af', 'focus');
+    }
   };
   // 热路径版本：写入调用方提供的暂存数组，零分配（算式与 px 完全一致）
   function pxInto(lon, lat, out) {
@@ -87,6 +128,7 @@
     canvas.addEventListener('pointerdown', function (e) {
       if (!e.isPrimary || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
+      R._animView = null;
       drag = { x: e.clientX, y: e.clientY, vx: R.view.x, vy: R.view.y, moved: false };
       canvas.classList.add('grabbing');
     });
@@ -120,6 +162,7 @@
     });
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
+      R._animView = null;
       var f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
       var ns = U.clamp(R.view.s * f, 0.4, 8);
       var mx = e.clientX, my = e.clientY;
@@ -182,6 +225,7 @@
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     R.needStatic = false;
+    R.reproject();
   };
 
   // —— 绑定世界：建立区域视觉缓存 ——
@@ -224,18 +268,44 @@
       var prev = L > 0 ? (r.I + r.E * 0.5) / L : 0;
       var inten = Math.min(1, Math.sqrt(prev * 14));
       var dead = Math.min(1, r.D / rd.pop0 / 0.25);
-      // 目标色：基色 → 异常色（按强度），死亡压暗，晶化漂白
-      var t = rc.ac;
-      rc.tr = 38 + (t.r - 38) * inten;
-      rc.tg = 86 + (t.g - 86) * inten;
-      rc.tb = 92 + (t.b - 92) * inten;
-      var dk = 1 - dead * 0.45;
-      rc.tr *= dk; rc.tg *= dk; rc.tb *= dk;
-      var cShare = L > 0 ? r.C / L : 0;
-      rc.crystal = Math.min(1, cShare * 3);
-      rc.tr = rc.tr * (1 - rc.crystal * 0.6) + 165 * rc.crystal * 0.6;
-      rc.tg = rc.tg * (1 - rc.crystal * 0.6) + 215 * rc.crystal * 0.6;
-      rc.tb = rc.tb * (1 - rc.crystal * 0.6) + 235 * rc.crystal * 0.6;
+      if (R.lens === 'alert') {
+        // 警觉与封锁视角：青灰(平静) → 琥珀(高警觉) → 珊瑚红(多级封锁)
+        var aw = U.clamp(r.aw || 0, 0, 1);
+        var clsN = (r.cA ? 1 : 0) + (r.cS ? 1 : 0) + (r.cL ? 1 : 0);
+        var tr = 36 + (232 - 36) * aw;
+        var tg = 76 + (180 - 76) * aw;
+        var tb = 88 + (90 - 88) * aw;
+        if (clsN > 0) {
+          var cf = clsN / 3;
+          tr = tr * (1 - cf * 0.65) + 245 * cf * 0.65;
+          tg = tg * (1 - cf * 0.65) + 104 * cf * 0.65;
+          tb = tb * (1 - cf * 0.65) + 104 * cf * 0.65;
+        }
+        rc.tr = tr; rc.tg = tg; rc.tb = tb;
+      } else if (R.lens === 'med') {
+        // 医疗与援助视角：医疗承载/援助(青绿) ↔ 重症压力(橙红)
+        var cap = U.clamp((rd.med / 5) * 0.65 + (r.aid / 1.2) * 0.5, 0, 1);
+        var strain = Math.min(1, (r.sev || 0) * (6 - rd.med) * 4.5);
+        var mr = 38 + (82 - 38) * cap;
+        var mg = 98 + (192 - 98) * cap;
+        var mb = 104 + (168 - 104) * cap;
+        rc.tr = mr * (1 - strain) + 242 * strain;
+        rc.tg = mg * (1 - strain) + 106 * strain;
+        rc.tb = mb * (1 - strain) + 84 * strain;
+      } else {
+        // 默认感染视角：基色 → 异常色（按强度），死亡压暗，晶化漂白
+        var t = rc.ac;
+        rc.tr = 38 + (t.r - 38) * inten;
+        rc.tg = 86 + (t.g - 86) * inten;
+        rc.tb = 92 + (t.b - 92) * inten;
+        var dk = 1 - dead * 0.45;
+        rc.tr *= dk; rc.tg *= dk; rc.tb *= dk;
+        var cShare = L > 0 ? r.C / L : 0;
+        rc.crystal = Math.min(1, cShare * 3);
+        rc.tr = rc.tr * (1 - rc.crystal * 0.6) + 165 * rc.crystal * 0.6;
+        rc.tg = rc.tg * (1 - rc.crystal * 0.6) + 215 * rc.crystal * 0.6;
+        rc.tb = rc.tb * (1 - rc.crystal * 0.6) + 235 * rc.crystal * 0.6;
+      }
       // 脉冲强度：本地感染增长（与上一tick自身缓存比较）
       var cur = r.I + r.E;
       var growth = cur - (rc._prevI || 0);
@@ -270,14 +340,20 @@
     R.fx.push({ x: x, y: y, t: 0, dur: kind === 'burst' ? 1.6 : 2.4, sc: scale || 1, col: col });
   }
   MW.addNewsFx = function (w, item) {
-    // 新闻对应的地图涟漪：找相关区域（简化：sev≥2 时在最严重区域）
-    if (R.quality === 0 || !w.regions) return;
-    var idx = -1, bv = -1;
-    for (var i = 0; i < w.regions.length; i++) {
-      var v = w.regions[i].sev || 0;
-      if (v > bv) { bv = v; idx = i; }
+    // 新闻对应的地图涟漪：优先落在新闻关联区域，否则回退到最严重区域
+    if (R.quality === 0 || !w || !w.regions) return;
+    var idx = -1;
+    if (item && typeof item.regionId === 'number' && item.regionId >= 0 && item.regionId < R.rc.length) {
+      idx = item.regionId;
+    } else {
+      var bv = -1;
+      for (var i = 0; i < w.regions.length; i++) {
+        var v = w.regions[i].sev || 0;
+        if (v > bv) { bv = v; idx = i; }
+      }
+      if (bv <= 0.001) idx = -1;
     }
-    if (idx >= 0 && bv > 0.001) {
+    if (idx >= 0 && R.rc[idx]) {
       var rc = R.rc[idx];
       var col = item.sev >= 3 ? '#ff6b6b' : '#e8b45a';
       addFx(rc.cx, rc.cy, 1.5, col, 'news');
@@ -286,6 +362,17 @@
 
   // —— 每帧 ——
   R.draw = function (now) {
+    if (R._animView) {
+      var av = R._animView;
+      R.view.x += (av.x - R.view.x) * 0.18;
+      R.view.y += (av.y - R.view.y) * 0.18;
+      R.view.s += (av.s - R.view.s) * 0.18;
+      R.needStatic = true;
+      if (Math.abs(av.x - R.view.x) < 0.8 && Math.abs(av.y - R.view.y) < 0.8 && Math.abs(av.s - R.view.s) < 0.005) {
+        R.view.x = av.x; R.view.y = av.y; R.view.s = av.s;
+        R._animView = null;
+      }
+    }
     if (R.needStatic) R.drawStatic();
     var ctx = R.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -296,14 +383,18 @@
     // 连接
     if (R.world && R.view.s > 0.75) {
       var links = R.world.links;
-      ctx.lineWidth = 0.6;
+      ctx.lineWidth = R.lens === 'alert' ? 0.8 : 0.6;
       for (var i = 0; i < links.length; i++) {
         var lk = links[i];
         var blocked = lk.cls[lk.type] === 0;
         var a = MW.REGIONS[lk.a], b = MW.REGIONS[lk.b];
         var pa = pxInto(a.lon, a.lat, _pa), pb = pxInto(b.lon, b.lat, _pb);
-        ctx.strokeStyle = blocked ? 'rgba(150,120,120,0.10)' :
-          (lk.type === 2 ? 'rgba(140,200,225,0.13)' : (lk.type === 1 ? 'rgba(110,190,170,0.12)' : 'rgba(180,170,140,0.10)'));
+        if (R.lens === 'alert') {
+          ctx.strokeStyle = blocked ? 'rgba(255,107,107,0.42)' : 'rgba(130,190,205,0.08)';
+        } else {
+          ctx.strokeStyle = blocked ? 'rgba(150,120,120,0.10)' :
+            (lk.type === 2 ? 'rgba(140,200,225,0.13)' : (lk.type === 1 ? 'rgba(110,190,170,0.12)' : 'rgba(180,170,140,0.10)'));
+        }
         ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
       }
     }
@@ -313,7 +404,7 @@
     if (!w) return;
     var K = 0.1; // 颜色插值速度（每帧）
     for (i = 0; i < R.rc.length; i++) {
-      var rc = R.rc[i], rd = MW.REGIONS[i];
+      var rc = R.rc[i], rd = MW.REGIONS[i], reg = w.regions[i];
       rc.cr += (rc.tr - rc.cr) * K; rc.cg += (rc.tg - rc.cg) * K; rc.cb += (rc.tb - rc.cb) * K;
       rc.pulse *= 0.965;
       var breathe = 1 + Math.sin(t * 1.7 + i * 1.31) * 0.05 * (0.3 + rc.pulse * 2);
@@ -323,7 +414,25 @@
       ctx.arc(rc.cx, rc.cy, rr, 0, 6.2832);
       ctx.fillStyle = 'rgb(' + (rc.cr | 0) + ',' + (rc.cg | 0) + ',' + (rc.cb | 0) + ')';
       ctx.fill();
-      if (rc.pulse > 0.03) {
+      if (R.lens === 'alert' && reg) {
+        var clsC = (reg.cA ? 1 : 0) + (reg.cS ? 1 : 0) + (reg.cL ? 1 : 0);
+        if (clsC > 0) {
+          ctx.strokeStyle = clsC === 3 ? 'rgba(255,107,107,0.88)' : (clsC === 2 ? 'rgba(245,148,92,0.78)' : 'rgba(232,180,90,0.7)');
+          ctx.lineWidth = clsC === 3 ? 1.8 : 1.3;
+          ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 2.5, 0, 6.2832); ctx.stroke();
+        }
+      } else if (R.lens === 'med' && reg) {
+        if (reg.aid > 0.08) {
+          ctx.strokeStyle = 'rgba(130,235,200,' + Math.min(0.88, 0.25 + reg.aid * 0.55).toFixed(2) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 2.4, 0, 6.2832); ctx.stroke();
+        }
+        if (w.aidPriority === i) {
+          ctx.strokeStyle = 'rgba(232,180,90,0.92)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 5.2 + Math.sin(t * 3.5) * 1.2, 0, 6.2832); ctx.stroke();
+        }
+      } else if (rc.pulse > 0.03) {
         ctx.strokeStyle = 'rgba(' + (rc.ac.r) + ',' + (rc.ac.g) + ',' + (rc.ac.b) + ',' + (rc.pulse * 0.5).toFixed(3) + ')';
         ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 2 + rc.pulse * 7, 0, 6.2832); ctx.stroke();
@@ -384,19 +493,30 @@
 
   // 标签候选表缓存：感染数只随 simTick 变化（≤8Hz），无需每帧重建+排序。
   // 以 world.day 为失效依据（暂停时数据不变，命中缓存也正确）。
-  R._labels = { day: -1, list: [] };
+  R._labels = { day: -1, lens: 'inf', list: [] };
   function drawLabels(ctx, t) {
     var w = R.world; if (!w) return;
     var mini = document.body.classList.contains('mini');
     var N = R.quality === 0 ? 3 : (mini ? 3 : 8);
-    if (R._labels.day !== w.day) {
+    if (R._labels.day !== w.day || R._labels.lens !== R.lens) {
       var arr = [];
       for (var i = 0; i < w.regions.length; i++) {
-        var v = w.regions[i].I + w.regions[i].E;
-        if (v > 100) arr.push([v, i]);
+        var r = w.regions[i], rd = MW.REGIONS[i], v = 0;
+        if (R.lens === 'alert') {
+          var clsN = (r.cA ? 1 : 0) + (r.cS ? 1 : 0) + (r.cL ? 1 : 0);
+          v = clsN * 2 + (r.aw || 0);
+          if (v > 0.25) arr.push([v, i]);
+        } else if (R.lens === 'med') {
+          v = (w.aidPriority === i ? 10 : 0) + (r.aid || 0) * 2 + (r.sev || 0) * (6 - rd.med) * 4;
+          if (v > 0.12) arr.push([v, i]);
+        } else {
+          v = r.I + r.E;
+          if (v > 100) arr.push([v, i]);
+        }
       }
       arr.sort(function (a, b) { return b[0] - a[0]; });
       R._labels.day = w.day;
+      R._labels.lens = R.lens;
       R._labels.list = arr;
     }
     var list = R._labels.list;

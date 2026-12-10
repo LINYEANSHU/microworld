@@ -101,7 +101,7 @@
     // 设置浮层
     'set.title': 'Settings',
     'set.autoevo': 'Auto-evolution (turn off to buy traits manually)',
-    'set.muted': 'Muted (this game has no sound by default)',
+    'set.muted': 'Muted (silent by default; uncheck for subtle telemetry chimes)',
     'set.topmost': 'Always on top: launch via the included .bat launcher (browsers cannot set it themselves)',
     'set.quality': 'Quality',
     'set.lang': 'Language / 语言',
@@ -191,7 +191,53 @@
     'climate.hud': 'Climate', 'unit.pop': ' pop',
     'timeline.by': 'All', 'tl.cat.blockade': 'Closures', 'tl.cat.aid': 'Aid', 'tl.cat.research': 'Research',
     'tl.cat.anomaly': 'Anomaly', 'tl.cat.evo': 'Evolution', 'tl.cat.nature': 'Nature', 'tl.cat.social': 'Society',
-    'tl.cat.medical': 'Medical', 'tl.cat.system': 'System'
+    'tl.cat.medical': 'Medical', 'tl.cat.system': 'System',
+    // 开始屏场景卡 & 分享链接
+    'start.showcaseTitle': 'Or pick a world directly',
+    'trend.copyLink': 'Copy Seed Link',
+    'toast.linkCopied': 'Shareable seed link copied',
+    'toast.linkCopyFail': 'Could not copy link',
+    // 地图视角与复位 & 新闻跳转
+    'lens.inf': 'Infections',
+    'lens.alert': 'Alert & Closures',
+    'lens.med': 'Medical & Aid',
+    'lens.reset': 'Reset',
+    'lens.resetTitle': 'Reset map view (R)',
+    'news.jumpHint': 'Click to inspect {r}',
+    // 观察模式切换 & 观察者指令
+    'mode.auto': 'Auto Observe',
+    'mode.guide': 'Guide Anomaly',
+    'mode.autoTitle': 'Auto Observe: anomaly evolves on its own (click to guide manually)',
+    'mode.guideTitle': 'Guide Anomaly: buy traits manually in Evolution tab (click to return to auto)',
+    'toast.modeAuto': 'Mode: Auto Observe — anomaly evolves automatically',
+    'toast.modeGuide': 'Mode: Guide Anomaly — choose traits manually in the Evolution tab',
+    'region.directives': 'Observer directives',
+    'directive.grant': 'Research grant',
+    'directive.grantHud': 'Grant',
+    'directive.grantHudTitle': 'Research Grant: spend supplies to boost global research (+30% for {d}d)',
+    'directive.grantNews': 'Observer approved a research grant: global research momentum boosted (+30% for {d} days)',
+    'directive.grantToast': 'Research grant approved: global research +30% for {d} days',
+    'directive.grant.unavailable': 'Observation has ended',
+    'directive.grant.deployed': 'Cure already deployed',
+    'directive.grant.cooldown': 'Available in {days} days',
+    'directive.grant.stock': 'Stock {stock} / {cost}',
+    'directive.grant.ready': 'Uses {cost} supplies ({stock} in stock)',
+    'directive.advisory': 'Public advisory',
+    'directive.advisoryNews': 'Observer issued a public advisory in {r}: local alertness and hygiene boosted',
+    'directive.advisoryToast': 'Public advisory issued in {r}: alertness & hygiene boosted',
+    'directive.advisory.unavailable': 'Observation has ended',
+    'directive.advisory.cooldown': 'Available in {days} days',
+    'directive.advisory.ready': 'Raises alertness & hygiene ({d} days)',
+    // 音效遥测
+    'sound.onTitle': 'Telemetry audio on (click to mute)',
+    'sound.offTitle': 'Audio muted (click to enable subtle telemetry chimes)',
+    'toast.soundOn': 'Telemetry chimes enabled',
+    'toast.soundOff': 'Audio muted',
+    // 结局卡片 PNG
+    'end.savePng': 'Save Summary Card (PNG)',
+    'toast.pngSaved': 'Ending summary card saved (PNG)',
+    'toast.pngFail': 'Failed to export summary card',
+    'end.cardTitle': 'MicroWorld · Observation Record'
   };
 
   // —— 数据内容英文对照 ——
@@ -366,25 +412,29 @@
     function setMixed(id, key, zh) {
       var el = document.getElementById(id);
       if (!el) return;
+      if (el.tagName === 'INPUT' && el.parentNode && el.parentNode.tagName === 'LABEL') el = el.parentNode;
       var tx = MW.T(key, zh);
       var done = false, tn;
       for (var i = 0; i < el.childNodes.length; i++) {
         tn = el.childNodes[i];
         if (tn.nodeType === 3) {
-          if (!done) { tn.textContent = tx; done = true; }
-          else tn.textContent = '';
+          if (!done && (tn.textContent.trim() || i === el.childNodes.length - 1)) {
+            tn.textContent = ' ' + tx; done = true;
+          } else if (done) tn.textContent = '';
         }
       }
-      if (!done) el.appendChild(document.createTextNode(tx));
+      if (!done) el.appendChild(document.createTextNode(' ' + tx));
     }
     set('btn-start', 'start.big', '一键开始观察');
     set('btn-continue', 'start.cont', '继续上次观察');
     set('btn-setup', 'start.setup', '高级设置');
     set('btn-about', 'start.about', '关于');
+    set('start-scen-title', 'start.showcaseTitle', '或直接选择一种世界');
     set('start-foot', 'start.foot', '全自动 · 无需操作 · 默认一轮约45–120分钟 · 可随时暂停加速 · 所有数值均为玩法虚构');
     set('btn-setup-start', 'setup.go', '开始观察');
     set('btn-setup-back', 'setup.back', '返回');
     set('btn-about-back', 'setup.back', '返回');
+    set('btn-end-save', 'end.savePng', '保存结局卡片 (PNG)');
     set('btn-end-continue', 'end.continue', '继续观察这个世界');
     set('btn-end-new', 'end.new', '新的一局');
     set('mi-save', 'menu.save', '保存存档');
@@ -399,6 +449,22 @@
     set('drawer-open', 'drawer.open', '详情 ◂');
     set('drawer-close', 'drawer.hide', '×隐藏');
     setMixed('whatnow-head', 'what.title', '刚才发生了什么');
+    var lensBtns = document.querySelectorAll('.lens-btn');
+    var lensKeys = { inf: ['lens.inf', '感染'], alert: ['lens.alert', '警觉封锁'], med: ['lens.med', '医疗援助'] };
+    for (var li = 0; li < lensBtns.length; li++) {
+      var lk = lensKeys[lensBtns[li].dataset.lens];
+      if (lk) lensBtns[li].textContent = MW.T(lk[0], lk[1]);
+    }
+    var rst = document.getElementById('btn-reset-view');
+    if (rst) {
+      rst.textContent = MW.T('lens.reset', '复位');
+      rst.title = MW.T('lens.resetTitle', '重置地图视角（快捷键 R）');
+    }
+    var gh = document.getElementById('btn-grant-hud');
+    if (gh) {
+      gh.textContent = MW.T('directive.grantHud', '科研拨款');
+      gh.title = MW.T('directive.grantHudTitle', '科研拨款：消耗援助库存提升全球研究进度（+30%，持续{d}天）', { d: MW.GRANT_DAYS || 25 });
+    }
     var tabs = document.querySelectorAll('.dtab');
     var tabKeys = ['tab.region', 'tab.evo', 'tab.trend', 'tab.timeline'];
     var tabZh = ['区域', '演化', '趋势', '时间线'];
@@ -411,7 +477,7 @@
     st = document.getElementById('st-aw'); if (st) { ii = st.querySelector('i'); if (ii) ii.textContent = MW.T('stat.aw', '警觉'); }
     st = document.getElementById('st-ap'); if (st) { ii = st.querySelector('i'); if (ii) ii.textContent = MW.T('stat.ap', '适应点'); }
     setMixed('ck-autoevo', 'set.autoevo', '自动演化（关闭后可手动购买特性）');
-    setMixed('ck-muted', 'set.muted', '静音（本作默认无声音）');
+    setMixed('ck-muted', 'set.muted', '静音（默认静默，取消勾选可开启轻柔遥测提示音）');
     setMixed('ck-topmost-hint', 'set.topmost', '置顶：请使用目录下“启动微疫世界.bat”启动（浏览器内置窗口无法自我置顶）');
     setMixed('lbl-quality', 'set.quality', '画质');
     setMixed('lbl-lang', 'set.lang', 'Language / 语言');
@@ -422,8 +488,16 @@
     });
     var se = document.getElementById('setup-h'); if (se) se.textContent = MW.T('setup.h', '开始一次新观察');
     var pf = document.getElementById('setup-foot'); if (pf) pf.textContent = MW.T('start.foot', '全自动 · 无需操作 · 默认一轮约45–120分钟 · 可随时暂停加速 · 所有数值均为玩法虚构');
-    if (typeof MW.UI !== 'undefined' && typeof MW.UI.renderTab === 'function') {
-      try { MW.UI.renderTab(); } catch (e) { /* 屏幕未打开时忽略 */ }
+    if (typeof MW.UI !== 'undefined') {
+      if (typeof MW.UI.renderStartScenarios === 'function') {
+        try { MW.UI.renderStartScenarios(); } catch (e) { /* ignore */ }
+      }
+      if (typeof MW.UI.syncModeAndSound === 'function') {
+        try { MW.UI.syncModeAndSound(); } catch (e) { /* ignore */ }
+      }
+      if (typeof MW.UI.renderTab === 'function' && MW.UI.w) {
+        try { MW.UI.renderTab(); } catch (e) { /* 屏幕未打开时忽略 */ }
+      }
     }
   };
 

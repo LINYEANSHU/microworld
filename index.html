@@ -28,7 +28,11 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
         </div>
         <div class="start-row"><button id="btn-lang" class="btn-ghost btn-lang">EN</button></div>
       </div>
-      <p class="start-foot">全自动 · 无需操作 · 默认一轮约45–120分钟 · 可随时暂停加速 · 所有数值均为玩法虚构</p>
+      <div class="start-showcase">
+        <div class="showcase-title" id="start-scen-title">或直接选择一种世界</div>
+        <div id="start-scenarios" class="scen-grid"></div>
+      </div>
+      <p class="start-foot" id="start-foot">全自动 · 无需操作 · 默认一轮约45–120分钟 · 可随时暂停加速 · 所有数值均为玩法虚构</p>
     </div>
     <div id="start-news" class="start-news hidden"></div>
   </div>
@@ -127,9 +131,22 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
           <button class="spd" data-s="4">4×</button>
           <button class="spd" data-s="8">8×</button>
         </div>
+        <button id="btn-mode" class="hud-btn mode-pill" type="button" title="自动观察模式（点击切换为手动引导演化）">自动观察</button>
+        <button id="btn-sound" class="hud-btn sound-btn" type="button" aria-pressed="false" title="静音（点击开启轻柔遥测提示音）">🔇</button>
         <button id="btn-mini" class="hud-btn" title="迷你模式">迷你</button>
         <button id="btn-menu" class="hud-btn">菜单</button>
       </div>
+    </div>
+
+    <!-- 地图视角与快捷控制 -->
+    <div id="map-controls" role="toolbar" aria-label="Map controls">
+      <div class="lens-group" role="group">
+        <button class="lens-btn on" type="button" data-lens="inf" aria-pressed="true">感染</button>
+        <button class="lens-btn" type="button" data-lens="alert" aria-pressed="false">警觉封锁</button>
+        <button class="lens-btn" type="button" data-lens="med" aria-pressed="false">医疗援助</button>
+      </div>
+      <button id="btn-reset-view" class="map-ctl-btn" type="button" title="重置地图视角（快捷键 R）">复位</button>
+      <button id="btn-grant-hud" class="map-ctl-btn grant-btn" type="button" title="科研拨款：消耗援助库存提升全球研究进度">科研拨款</button>
     </div>
 
     <!-- 菜单 -->
@@ -149,7 +166,7 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
     <div id="pop-settings" class="pop wide-pop hidden">
       <h3>设置</h3>
       <label class="ck"><input type="checkbox" id="ck-autoevo" checked> 自动演化（关闭后可手动购买特性）</label>
-      <label class="ck"><input type="checkbox" id="ck-muted" checked> 静音（本作默认无声音）</label>
+      <label class="ck"><input type="checkbox" id="ck-muted" checked> 静音（默认静默，取消勾选可开启轻柔遥测提示音）</label>
       <label class="ck"><input type="checkbox" id="ck-topmost-hint"> 置顶：请使用目录下“启动微疫世界.bat”启动（浏览器内置窗口无法自我置顶）</label>
       <label id="lbl-quality">画质
         <select id="sel-quality"><option value="2">完整特效</option><option value="1">精简</option><option value="0">最低</option></select>
@@ -195,6 +212,7 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
       <div class="end-grid" id="end-stats"></div>
       <div class="end-evo" id="end-evo"></div>
       <div class="form-actions">
+        <button id="btn-end-save" class="btn-ghost" type="button">保存结局卡片 (PNG)</button>
         <button id="btn-end-continue" class="btn-ghost">继续观察这个世界</button>
         <button id="btn-end-new" class="btn-big">新的一局</button>
       </div>

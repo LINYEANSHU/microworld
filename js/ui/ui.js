@@ -12,8 +12,99 @@
     style: 1, tickerSev: 1,
     trendSel: 'inf',
     tlFilter: '全部',
+    lens: 'inf',
     hooks: {} // main 注入的回调
   };
+
+  // ---------- 轻量零素材 WebAudio 遥测提示音（默认静音） ----------
+  var Audio = MW.Audio = (function () {
+    var ctx = null;
+    var muted = true;
+    var lastCueAt = 0;
+
+    function ensureCtx() {
+      if (ctx) {
+        if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* ignore */ } }
+        return ctx;
+      }
+      var AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (e) { return null; }
+      return ctx;
+    }
+
+    function tone(freq, delay, dur, gainPeak, type) {
+      var c = ensureCtx();
+      if (!c) return;
+      var t0 = c.currentTime + (delay || 0);
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(gainPeak || 0.045, t0 + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    }
+
+    function canCue(force) {
+      if (muted) return false;
+      var now = Date.now();
+      if (!force && now - lastCueAt < 260) return false;
+      lastCueAt = now;
+      return true;
+    }
+
+    return {
+      isMuted: function () { return muted; },
+      setMuted: function (m) { muted = !!m; if (!muted) ensureCtx(); },
+      playUnlock: function () {
+        if (muted) return;
+        tone(523.25, 0, 0.14, 0.035, 'sine');
+        tone(659.25, 0.06, 0.18, 0.032, 'sine');
+      },
+      playNews: function (sev) {
+        if (!canCue(false)) return;
+        if (sev >= 3) {
+          tone(587.33, 0, 0.18, 0.05, 'triangle');
+          tone(440.0, 0.12, 0.28, 0.048, 'sine');
+        } else if (sev === 2) {
+          tone(659.25, 0, 0.22, 0.038, 'sine');
+        }
+      },
+      playEvo: function () {
+        if (!canCue(false)) return;
+        tone(440.0, 0, 0.16, 0.03, 'triangle');
+        tone(554.37, 0.07, 0.18, 0.032, 'triangle');
+        tone(659.25, 0.14, 0.26, 0.034, 'sine');
+      },
+      playCure: function (deployed) {
+        if (!canCue(true)) return;
+        if (deployed) {
+          tone(523.25, 0, 0.85, 0.042, 'sine');
+          tone(659.25, 0.06, 0.85, 0.038, 'sine');
+          tone(783.99, 0.12, 0.9, 0.036, 'triangle');
+          tone(1174.66, 0.18, 0.95, 0.025, 'sine');
+        } else {
+          tone(523.25, 0, 0.45, 0.035, 'sine');
+          tone(659.25, 0.08, 0.5, 0.034, 'sine');
+          tone(783.99, 0.16, 0.55, 0.03, 'sine');
+        }
+      },
+      playEnding: function (endId) {
+        if (!canCue(true)) return;
+        var seq = endId === 'eradicated' || endId === 'fadeout'
+          ? [392.0, 493.88, 587.33, 783.99]
+          : (endId === 'collapse' ? [329.63, 293.66, 246.94, 196.0] : [392.0, 440.0, 523.25, 587.33]);
+        for (var i = 0; i < seq.length; i++) {
+          tone(seq[i], i * 0.16, 0.55 + i * 0.12, 0.042, 'sine');
+        }
+      }
+    };
+  })();
 
   function catDisplay(cat) {
     if (MW.LANG !== 'en') return cat;
@@ -44,6 +135,72 @@
   };
 
   // ---------- 开始/设置屏 ----------
+  var SHOWCASE_IDS = ['std', 'frost', 'isles', 'steel', 'sleep', 'ash'];
+  function anomDef(id) {
+    for (var i = 0; i < MW.ANOMALIES.length; i++) if (MW.ANOMALIES[i].id === id) return MW.ANOMALIES[i];
+    return MW.ANOMALIES[0];
+  }
+  UI.renderStartScenarios = function () {
+    var box = $('start-scenarios');
+    if (!box) return;
+    box.innerHTML = '';
+    SHOWCASE_IDS.forEach(function (id) {
+      var s = MW.scenById(id);
+      if (!s) return;
+      var a = anomDef(s.anomaly);
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'scen-card';
+      card.dataset.scen = s.id;
+      card.innerHTML =
+        '<div class="scen-card-top">' +
+          '<span class="scen-dot" style="background:' + a.color + ';color:' + a.color + '"></span>' +
+          '<span class="scen-name">' + MW.scenName(s.id) + '</span>' +
+          '<span class="scen-anom">' + MW.anomName(s.anomaly) + '</span>' +
+        '</div>' +
+        '<div class="scen-tag">' + MW.scenDesc(s.id) + '</div>';
+      card.onclick = function () {
+        if (UI.hooks.startScenario) UI.hooks.startScenario(s.id, s.anomaly);
+      };
+      box.appendChild(card);
+    });
+  };
+  UI.syncModeAndSound = function () {
+    var auto = UI.hooks.isAutoEvo ? UI.hooks.isAutoEvo() : ($('ck-autoevo') ? $('ck-autoevo').checked : true);
+    var mb = $('btn-mode');
+    if (mb) {
+      mb.textContent = auto ? T('mode.auto', '自动观察') : T('mode.guide', '引导演化');
+      mb.classList.toggle('manual', !auto);
+      mb.setAttribute('aria-pressed', String(!auto));
+      mb.title = auto
+        ? T('mode.autoTitle', '自动观察：异常自主演化（点击切换为手动引导演化）')
+        : T('mode.guideTitle', '引导演化：可在演化页手动购买特性（点击切回自动观察）');
+    }
+    var ck = $('ck-autoevo');
+    if (ck) ck.checked = !!auto;
+    var soundOn = !Audio.isMuted();
+    var sb = $('btn-sound');
+    if (sb) {
+      sb.textContent = soundOn ? '🔊' : '🔇';
+      sb.classList.toggle('on', soundOn);
+      sb.setAttribute('aria-pressed', String(soundOn));
+      sb.title = soundOn
+        ? T('sound.onTitle', '遥测提示音已开启（点击静音）')
+        : T('sound.offTitle', '静音中（点击开启轻柔遥测提示音）');
+    }
+    var ckm = $('ck-muted');
+    if (ckm) ckm.checked = !soundOn;
+  };
+  UI.setLens = function (lens) {
+    if (lens !== 'inf' && lens !== 'alert' && lens !== 'med') return;
+    UI.lens = lens;
+    document.querySelectorAll('.lens-btn').forEach(function (b) {
+      var on = b.dataset.lens === lens;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    if (MW.Renderer && typeof MW.Renderer.setLens === 'function') MW.Renderer.setLens(lens);
+  };
   UI.fillSetup = function () {
     var selS = $('sel-scenario'), selA = $('sel-anomaly'), selR = $('sel-region');
     selS.innerHTML = '';
@@ -95,6 +252,9 @@
     UI.lastNewsDay = -1;
     UI.lastEvoCount = w.evoLog.length;
     UI.endNoted = !!w.flags.ended;
+    if (MW.Renderer) MW.Renderer.sel = -1;
+    UI.setLens('inf');
+    UI.syncModeAndSound();
     renderWhatnow();
   };
 
@@ -108,7 +268,7 @@
       if (UI.tab === 'timeline' && !$('drawer').classList.contains('hidden')) renderTimeline();
     }
     var w = UI.w; if (!w) return;
-    updateReliefControls();
+    updateDirectiveControls();
     var tot = w._tot; if (!tot) return;
     var pop0 = MW.WORLD_POP0;
     $('hud-day').textContent = U.fmtDay(w.day);
@@ -175,11 +335,29 @@
       if (styleOf(w, n.sev || 1)) items.push(n);
     }
     items.forEach(function (n) {
-      body.appendChild(el('div', 'wn-item sev' + (n.sev || 1),
-        '<span class="d">' + U.fmtDay(n.day) + '</span>' + n.text));
+      var hasReg = typeof n.regionId === 'number' && n.regionId >= 0 && n.regionId < MW.REGIONS.length;
+      var itemEl = el('div', 'wn-item sev' + (n.sev || 1) + (hasReg ? ' clickable' : ''),
+        '<span class="d">' + U.fmtDay(n.day) + '</span>' + n.text +
+        (hasReg ? '<span class="loc-pin" aria-hidden="true">⌖</span>' : ''));
+      if (hasReg) bindRegionJump(itemEl, n.regionId);
+      body.appendChild(itemEl);
     });
     if (!items.length) body.appendChild(el('div', 'wn-item dim', T('what.none', '暂无——世界暂时平静。')));
   }
+  function bindRegionJump(node, regionId) {
+    node.setAttribute('role', 'button');
+    node.setAttribute('tabindex', '0');
+    node.title = T('news.jumpHint', '点击定位区域：{r}', { r: MW.regionName(regionId) });
+    node.onclick = function () { UI.jumpToRegion(regionId); };
+    node.onkeydown = function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); UI.jumpToRegion(regionId); }
+    };
+  }
+  UI.jumpToRegion = function (id) {
+    if (typeof id !== 'number' || id < 0 || id >= MW.REGIONS.length) return;
+    UI.select(id);
+    if (MW.Renderer && typeof MW.Renderer.focusRegion === 'function') MW.Renderer.focusRegion(id);
+  };
 
   // ---------- 抽屉 ----------
   UI.openDrawer = function (tab) {
@@ -198,6 +376,7 @@
   };
   UI.select = function (id) {
     UI.sel = id;
+    if (MW.Renderer) MW.Renderer.sel = id;
     if (id >= 0) UI.openDrawer('region');
     renderTab();
   };
@@ -270,16 +449,22 @@
     body.appendChild(el('div', 'kv', '<i>' + T('region.aid', '援助加成') + '</i><b>' + U.fmtPct(r.aid, 0) + '</b>'));
     body.appendChild(el('div', 'kv', '<i>' + T('region.camp', '卫生运动') + '</i><b>' + U.fmtPct(r.camp, 0) + '</b>'));
     body.appendChild(el('div', 'kv', '<i>' + T('region.output', '经济产出') + '</i><b>' + Math.round(r.outMul * 100) + '%</b>'));
-    // 手动干预（可选）：优先援助开关
+    // 手动干预（可选）：观察者指令区
+    body.appendChild(el('div', 'sec-title', T('region.directives', '观察者指令')));
+    var dirBox = el('div', 'directive-box');
+    var prioRow = el('div', 'directive-row', '<i>' + T('region.aid', '援助加成') + '</i>');
     var prioBtn = document.createElement('button');
+    prioBtn.type = 'button';
     prioBtn.className = 'btn-mini' + (UI.w.aidPriority === UI.sel ? ' on' : '');
     prioBtn.textContent = UI.w.aidPriority === UI.sel ? T('region.aidUnset', '取消优先援助') : T('region.aidSet', '设为优先援助');
     prioBtn.onclick = function () {
       if (UI.hooks.setAidPriority) UI.hooks.setAidPriority(UI.w.aidPriority === UI.sel ? -1 : UI.sel);
       renderTab(); // 重新渲染本页以反映状态
     };
-    body.appendChild(prioBtn);
-    var relief = el('div', 'kv relief-controls', '<i id="relief-status"></i>');
+    prioRow.appendChild(prioBtn);
+    dirBox.appendChild(prioRow);
+
+    var relief = el('div', 'directive-row relief-controls', '<i id="relief-status"></i>');
     var send = el('button', 'btn-mini', T('relief.send', '派送应急补给'));
     send.id = 'relief-send';
     send.type = 'button';
@@ -288,8 +473,21 @@
       renderTab();
     };
     relief.appendChild(send);
-    body.appendChild(relief);
-    updateReliefControls();
+    dirBox.appendChild(relief);
+
+    var advRow = el('div', 'directive-row', '<i id="advisory-status"></i>');
+    var advBtn = el('button', 'btn-mini', T('directive.advisory', '公众防护通告'));
+    advBtn.id = 'advisory-send';
+    advBtn.type = 'button';
+    advBtn.onclick = function () {
+      if (UI.hooks.issueAdvisory) UI.hooks.issueAdvisory(UI.sel);
+      renderTab();
+    };
+    advRow.appendChild(advBtn);
+    dirBox.appendChild(advRow);
+
+    body.appendChild(dirBox);
+    updateDirectiveControls();
     var near = nearRegions(UI.sel);
     if (near.length) {
       body.appendChild(el('div', 'sec-title', T('region.neighbors', '邻接区域')));
@@ -302,20 +500,58 @@
       });
     }
   }
-  function updateReliefControls() {
+  function updateDirectiveControls() {
+    var w = UI.w; if (!w) return;
+    // 1) HUD 科研拨款快捷按钮
+    var gState = MW.researchGrantStatus(w);
+    var gHud = $('btn-grant-hud');
+    if (gHud) {
+      gHud.disabled = gState !== 'ready';
+      gHud.classList.toggle('ready', gState === 'ready');
+      var gBase = T('directive.grantHud', '科研拨款');
+      if (gState === 'cooldown') gHud.textContent = gBase + ' (' + Math.max(1, (w.grantReadyDay || 0) - w.day) + 'd)';
+      else gHud.textContent = gBase;
+    }
+    // 2) 趋势页科研拨款行
+    var gBtn = $('grant-send'), gTxt = $('grant-status');
+    if (gBtn && gTxt) {
+      var gLabels = {
+        unavailable: '观察已定格', deployed: '解药已部署', cooldown: '还需等待 {days} 天',
+        stock: '库存 {stock} / {cost}', ready: '消耗 {cost} 补给（库存 {stock}）'
+      };
+      var gVal = T('directive.grant.' + gState, gLabels[gState], {
+        days: Math.max(0, (w.grantReadyDay || 0) - w.day), stock: Math.floor(w.aidPool), cost: MW.GRANT_COST
+      });
+      if (gTxt.textContent !== gVal) gTxt.textContent = gVal;
+      gBtn.disabled = gState !== 'ready';
+    }
+    // 3) 区域页应急补给与公众通告
     if (UI.sel < 0 || UI.tab !== 'region') return;
     var button = $('relief-send'), text = $('relief-status');
-    if (!button || !text) return;
-    var w = UI.w, state = MW.reliefStatus(w, UI.sel);
-    var label = {
-      unavailable: '观察已定格', cooldown: '还需等待 {days} 天', capacity: '该地区补给充足',
-      stock: '库存 {stock} / {cost}', ready: '消耗 {cost} 补给（库存 {stock}）'
-    };
-    var value = T('relief.' + state, label[state], {
-      days: w.reliefReadyDay - w.day, stock: Math.floor(w.aidPool), cost: MW.RELIEF_COST
-    });
-    if (text.textContent !== value) text.textContent = value;
-    button.disabled = state !== 'ready';
+    if (button && text) {
+      var state = MW.reliefStatus(w, UI.sel);
+      var label = {
+        unavailable: '观察已定格', cooldown: '还需等待 {days} 天', capacity: '该地区补给充足',
+        stock: '库存 {stock} / {cost}', ready: '消耗 {cost} 补给（库存 {stock}）'
+      };
+      var value = T('relief.' + state, label[state], {
+        days: Math.max(0, w.reliefReadyDay - w.day), stock: Math.floor(w.aidPool), cost: MW.RELIEF_COST
+      });
+      if (text.textContent !== value) text.textContent = value;
+      button.disabled = state !== 'ready';
+    }
+    var aBtn = $('advisory-send'), aTxt = $('advisory-status');
+    if (aBtn && aTxt) {
+      var aState = MW.advisoryStatus(w, UI.sel);
+      var aLabels = {
+        unavailable: '观察已定格', cooldown: '还需等待 {days} 天', ready: '提升警觉与卫生防护（{d}天）'
+      };
+      var aVal = T('directive.advisory.' + aState, aLabels[aState], {
+        days: Math.max(0, (w.advisoryReadyDay || 0) - w.day), d: MW.ADVISORY_DAYS
+      });
+      if (aTxt.textContent !== aVal) aTxt.textContent = aVal;
+      aBtn.disabled = aState !== 'ready';
+    }
   }
   function anomCss(w) {
     for (var i = 0; i < MW.ANOMALIES.length; i++) if (MW.ANOMALIES[i].id === w.anomalyId) return MW.ANOMALIES[i].color;
@@ -334,8 +570,19 @@
     body.innerHTML = '';
     var w = UI.w;
     body.appendChild(el('div', 'kv', '<i>' + T('evo.points', '适应点') + '</i><b>' + Math.floor(w.ap) + '</b>'));
-    body.appendChild(el('div', 'kv', '<i>' + T('evo.mode', '模式') + '</i><b>' +
-      ($('ck-autoevo').checked ? T('evo.auto', '自动（评分决策）') : T('evo.manual', '手动')) + '</b>'));
+    var auto = UI.hooks.isAutoEvo ? UI.hooks.isAutoEvo() : $('ck-autoevo').checked;
+    var modeRow = el('div', 'directive-row', '<i>' + T('evo.mode', '模式') + '：' +
+      (auto ? T('evo.auto', '自动（评分决策）') : T('evo.manual', '手动')) + '</i>');
+    var modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.className = 'btn-mini' + (auto ? '' : ' on');
+    modeBtn.textContent = auto ? T('mode.guide', '引导演化') : T('mode.auto', '自动观察');
+    modeBtn.onclick = function () {
+      if (UI.hooks.onAutoEvo) UI.hooks.onAutoEvo(!auto);
+      renderTab();
+    };
+    modeRow.appendChild(modeBtn);
+    body.appendChild(modeRow);
     var last = w.evoLog[w.evoLog.length - 1];
     if (last) body.appendChild(el('div', 'evo-why', '<b>' + U.fmtDay(last.day) + ' · ' +
       (last.id === 'refine' ? last.name : MW.traitName(last.id)) + '</b><br>' + (last.reason || '')));
@@ -419,6 +666,29 @@
     body.appendChild(el('div', 'kv', '<i>' + T('trend.bursts', '齐鸣爆发次数') + '</i><b>' + w.stats.bursts + '</b>'));
     body.appendChild(el('div', 'kv', '<i>' + T('trend.seed', '世界种子') + '</i><b>' + w.seedStr + '</b>'));
     body.appendChild(el('div', 'kv', '<i>' + T('trend.scen', '场景') + '</i><b>' + MW.scenName(w.scenarioId) + '</b>'));
+    var shareRow = el('div', 'seed-share-row', '<span class="dim">' + MW.anomName(w.anomalyId) + '</span>');
+    var copyBtn = document.createElement('button');
+    copyBtn.id = 'btn-copy-seed';
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn-mini';
+    copyBtn.textContent = T('trend.copyLink', '复制种子链接');
+    copyBtn.onclick = function () { if (UI.hooks.copySeedLink) UI.hooks.copySeedLink(); };
+    shareRow.appendChild(copyBtn);
+    body.appendChild(shareRow);
+    body.appendChild(el('div', 'sec-title', T('region.directives', '观察者指令')));
+    var grantRow = el('div', 'directive-row', '<i id="grant-status"></i>');
+    var grantBtn = document.createElement('button');
+    grantBtn.id = 'grant-send';
+    grantBtn.type = 'button';
+    grantBtn.className = 'btn-mini';
+    grantBtn.textContent = T('directive.grant', '科研专项拨款');
+    grantBtn.onclick = function () {
+      if (UI.hooks.grantResearch) UI.hooks.grantResearch();
+      renderTab();
+    };
+    grantRow.appendChild(grantBtn);
+    body.appendChild(grantRow);
+    updateDirectiveControls();
   }
 
   var TL_CATS = ['全部', '封锁', '援助', '研究', '异常', '演化', '自然', '社会', '医疗', '系统'];
@@ -443,8 +713,12 @@
     for (var i = w.news.length - 1; i >= 0 && shown < 200; i--) {
       var n = w.news[i];
       if (UI.tlFilter !== '全部' && n.cat !== UI.tlFilter) continue;
-      body.appendChild(el('div', 'tl-item sev' + (n.sev || 1),
-        '<span class="d">' + U.fmtDay(n.day) + '</span>【' + catDisplay(n.cat) + '】' + n.text));
+      var hasReg = typeof n.regionId === 'number' && n.regionId >= 0 && n.regionId < MW.REGIONS.length;
+      var row = el('div', 'tl-item sev' + (n.sev || 1) + (hasReg ? ' clickable' : ''),
+        '<span class="d">' + U.fmtDay(n.day) + '</span>【' + catDisplay(n.cat) + '】' + n.text +
+        (hasReg ? '<span class="loc-pin" aria-hidden="true">⌖</span>' : ''));
+      if (hasReg) bindRegionJump(row, n.regionId);
+      body.appendChild(row);
       shown++;
     }
     if (!shown) body.appendChild(el('p', 'dim', T('tl.none', '暂无记录。')));
@@ -475,6 +749,189 @@
     $('overlay-ending').classList.remove('hidden');
   };
 
+  // ---------- 结局总结明信片 PNG 导出 ----------
+  function wrapText(ctx, text, x, y, maxW, lineH, maxLines) {
+    var chars = Array.from(String(text || ''));
+    var line = '', lines = 0;
+    for (var i = 0; i < chars.length; i++) {
+      var test = line + chars[i];
+      if (ctx.measureText(test).width > maxW && line) {
+        lines++;
+        if (lines >= maxLines) {
+          ctx.fillText(line.slice(0, -1) + '…', x, y);
+          return y + lineH;
+        }
+        ctx.fillText(line, x, y);
+        y += lineH;
+        line = chars[i] === ' ' ? '' : chars[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) { ctx.fillText(line, x, y); y += lineH; }
+    return y;
+  }
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+  UI.exportEndingPng = function (w) {
+    if (!w) return;
+    try {
+      var s = w.flags.endSummary || MW.buildSummary(w, w.flags.ended || 'stalemate');
+      var def = MW.endingDef(s.id);
+      var grade = MW.grade(s);
+      var a = anomDef(w.anomalyId);
+      var W = 1200, H = 760;
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+
+      // 背景
+      var bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#091318');
+      bg.addColorStop(1, '#0d1f28');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+      // 细边框
+      ctx.strokeStyle = 'rgba(120,200,220,0.22)';
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, 18, 18, W - 36, H - 36, 16);
+      ctx.stroke();
+
+      // 顶栏标题与元信息
+      ctx.fillStyle = '#cfe8ea';
+      ctx.font = '300 22px "Segoe UI","Microsoft YaHei",sans-serif';
+      ctx.fillText(T('end.cardTitle', '微疫世界 · 观察档案'), 44, 58);
+
+      ctx.beginPath();
+      ctx.arc(49, 82, 5, 0, Math.PI * 2);
+      ctx.fillStyle = a.color;
+      ctx.fill();
+      ctx.fillStyle = '#96b7bb';
+      ctx.font = '14px "Segoe UI","Microsoft YaHei",sans-serif';
+      ctx.fillText(MW.scenName(w.scenarioId) + ' · ' + MW.anomName(w.anomalyId) + ' · ' + w.seedStr, 62, 87);
+
+      // 右上角评级圆徽
+      var gx = W - 82, gy = 66;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 34, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(79,216,176,0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(79,216,176,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#eafff8';
+      ctx.font = '300 32px "Segoe UI","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(grade, gx, gy + 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      // 中部最终地图快照
+      var mx = 44, my = 110, mw = W - 88, mh = 360;
+      ctx.save();
+      roundRectPath(ctx, mx, my, mw, mh, 12);
+      ctx.clip();
+      ctx.fillStyle = '#0b181f';
+      ctx.fillRect(mx, my, mw, mh);
+      var src = MW.Renderer && MW.Renderer.canvas;
+      if (src && src.width > 0 && src.height > 0) {
+        var scale = Math.max(mw / src.width, mh / src.height);
+        var dw = src.width * scale, dh = src.height * scale;
+        var dx = mx + (mw - dw) / 2, dy = my + (mh - dh) / 2;
+        ctx.drawImage(src, dx, dy, dw, dh);
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(120,200,220,0.22)';
+      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, mx, my, mw, mh, 12);
+      ctx.stroke();
+
+      // 结局名称与描述
+      ctx.fillStyle = '#eafff8';
+      ctx.font = '400 28px "Segoe UI","Microsoft YaHei",sans-serif';
+      ctx.fillText(def.name, 44, 512);
+      ctx.fillStyle = '#96b7bb';
+      ctx.font = '14px "Segoe UI","Microsoft YaHei",sans-serif';
+      wrapText(ctx, def.desc, 44, 538, W - 88, 21, 2);
+
+      // 关键指标 4x2 网格
+      var stats = [
+        [T('end.time', '历经时间'), U.fmtDay(s.day)],
+        [T('end.dead', '累计死亡'), U.fmtPop(s.dead) + ' (' + U.fmtPct(s.dead / MW.WORLD_POP0) + ')'],
+        [T('end.ever', '历史感染'), U.fmtPop(s.infEver)],
+        [T('end.peak', '感染峰值'), U.fmtPop(s.maxI) + ' · ' + U.fmtDay(s.maxIday)],
+        [T('end.start', '始发区域'), MW.regionName(w.stats.startRegion)],
+        [T('end.cure', '解药部署'), s.cure || T('end.cureNo', '未完成')],
+        [T('end.evo', '演化决策'), s.evoCount + (MW.LANG === 'en' ? '' : ' 次')],
+        [T('end.bursts', '爆发事件'), s.bursts + (MW.LANG === 'en' ? '' : ' 次')]
+      ];
+      var colW = (W - 88) / 4;
+      for (var i = 0; i < stats.length; i++) {
+        var col = i % 4, row = Math.floor(i / 4);
+        var sx = 44 + col * colW, sy = 594 + row * 56;
+        ctx.fillStyle = 'rgba(16,32,40,0.72)';
+        roundRectPath(ctx, sx, sy, colW - 12, 46, 8);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120,200,220,0.14)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#96b7bb';
+        ctx.font = '11px "Segoe UI","Microsoft YaHei",sans-serif';
+        ctx.fillText(stats[i][0], sx + 12, sy + 17);
+        ctx.fillStyle = '#e4f7f7';
+        ctx.font = '600 14px "Segoe UI","Microsoft YaHei",sans-serif';
+        ctx.fillText(stats[i][1], sx + 12, sy + 36);
+      }
+
+      // 底部页脚（演化摘录 + 种子参数）
+      var evoSummary = w.evoLog.slice(-6).map(function (e2) {
+        return e2.id === 'refine' ? e2.name : MW.traitName(e2.id);
+      }).join(' · ');
+      ctx.fillStyle = '#7ea3a8';
+      ctx.font = '11px "Segoe UI","Microsoft YaHei",sans-serif';
+      if (evoSummary) {
+        ctx.fillText(T('end.road', '演化之路：') + ' ' + evoSummary, 44, H - 32);
+      }
+      ctx.textAlign = 'right';
+      ctx.fillText('?scen=' + w.scenarioId + '&anom=' + w.anomalyId + '&seed=' + w.seedStr, W - 44, H - 32);
+      ctx.textAlign = 'left';
+
+      var fname = 'MicroWorld_' + w.scenarioId + '_' + w.seedStr.replace(/[^a-zA-Z0-9_-]/g, '') + '_' + grade + '.png';
+      function finishUrl(url, revoke) {
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = fname;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        if (revoke) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        UI.toast(T('toast.pngSaved', '已保存结局卡片 (PNG)'));
+      }
+      if (cv.toBlob) {
+        cv.toBlob(function (blob) {
+          if (blob) finishUrl(URL.createObjectURL(blob), true);
+          else finishUrl(cv.toDataURL('image/png'), false);
+        }, 'image/png');
+      } else {
+        finishUrl(cv.toDataURL('image/png'), false);
+      }
+    } catch (e) {
+      UI.toast(T('toast.pngFail', '结局卡片导出失败'), true);
+    }
+  };
+
   // ---------- 补算进度 ----------
   UI.showCatchup = function (show) {
     $('overlay-catchup').classList.toggle('hidden', !show);
@@ -501,6 +958,24 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); this.click(); }
     };
     $('ck-autoevo').onchange = function () { if (UI.hooks.onAutoEvo) UI.hooks.onAutoEvo(this.checked); };
+    $('btn-mode').onclick = function () {
+      var cur = UI.hooks.isAutoEvo ? UI.hooks.isAutoEvo() : $('ck-autoevo').checked;
+      if (UI.hooks.onAutoEvo) UI.hooks.onAutoEvo(!cur);
+    };
+    $('ck-muted').onchange = function () { if (UI.hooks.onSoundToggle) UI.hooks.onSoundToggle(!this.checked); };
+    $('btn-sound').onclick = function () {
+      if (UI.hooks.onSoundToggle) UI.hooks.onSoundToggle(Audio.isMuted());
+    };
+    document.querySelectorAll('.lens-btn').forEach(function (b) {
+      b.onclick = function () { UI.setLens(b.dataset.lens); };
+    });
+    $('btn-reset-view').onclick = function () {
+      if (MW.Renderer && typeof MW.Renderer.resetView === 'function') MW.Renderer.resetView();
+    };
+    $('btn-grant-hud').onclick = function () {
+      if (UI.hooks.grantResearch) UI.hooks.grantResearch();
+    };
+    $('btn-end-save').onclick = function () { UI.exportEndingPng(UI.w); };
     $('btn-menu').onclick = function (e) { e.stopPropagation(); $('menu-pop').classList.toggle('hidden'); $('pop-settings').classList.add('hidden'); };
     $('mi-settings').onclick = function () { $('pop-settings').classList.toggle('hidden'); };
     $('btn-set-close').onclick = function () { $('pop-settings').classList.add('hidden'); };
@@ -518,6 +993,9 @@
       if (e.target.closest('input, textarea, select, button, [role="button"]') || e.target.isContentEditable) return;
       if (e.key === ' ' && UI.hooks.togglePause) { e.preventDefault(); UI.hooks.togglePause(); }
       if (e.key >= '1' && e.key <= '4' && UI.hooks.setSpeed) UI.hooks.setSpeed([1, 2, 4, 8][+e.key - 1]);
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !$('screen-game').classList.contains('hidden')) {
+        if (MW.Renderer && typeof MW.Renderer.resetView === 'function') MW.Renderer.resetView();
+      }
     });
     document.querySelectorAll('.spd').forEach(function (b) {
       b.onclick = function () { if (UI.hooks.setSpeed) UI.hooks.setSpeed(+b.dataset.s); };
@@ -530,8 +1008,10 @@
   // 设置控件初始值
   UI.initSettings = function (st) {
     $('ck-autoevo').checked = st.autoEvo !== false;
-    $('ck-muted').checked = true;
+    Audio.setMuted(!st.soundOn);
+    $('ck-muted').checked = !st.soundOn;
     $('sel-quality').value = String(st.quality);
     $('sel-lang').value = MW.LANG;
+    UI.syncModeAndSound();
   };
 })();

@@ -371,6 +371,34 @@ T('应急补给消耗共享库存，带冷却且随存档恢复', function () {
   restored.regions[1].aid = 1.14;
   ok(MW.sendRelief(restored, 1));
   near(restored.regions[1].aid, 1.2, 1e-9, '不超过容量上限');
+  eq(restored.news[restored.news.length - 1].regionId, 1, '区域新闻记录 regionId');
+});
+T('科研拨款与公众通告：冷却/库存校验、修正生效、存档往返一致', function () {
+  var w = makeW({ seedStr: 'dir-test', anomaly: 'fog' });
+  eq(MW.researchGrantStatus(w), 'stock', '初始库存不足');
+  eq(MW.grantResearch(w), false, '库存不足拒绝拨款');
+  w.aidPool = 20;
+  ok(MW.grantResearch(w), '库存充足批准拨款');
+  eq(w.aidPool, 20 - MW.GRANT_COST, '扣减援助库存');
+  eq(MW.researchGrantStatus(w), 'cooldown', '进入冷却');
+  eq(MW.grantResearch(w), false, '冷却期间拒绝');
+  ok(MW.computeMods(w).gResearch > 1.25, '全球研究加成生效');
+  // 公众通告
+  eq(MW.issueAdvisory(w, -1), false, '非法区域拒绝');
+  ok(MW.issueAdvisory(w, 5), '发布公众通告');
+  eq(MW.advisoryStatus(w, 5), 'cooldown', '通告进入冷却');
+  ok(w.regions[5].aw >= 0.12 - 1e-9, '局部警觉即时提升');
+  var rgMod = MW.computeMods(w).rg;
+  ok(rgMod && rgMod[5] && rgMod[5].aw > 0 && rgMod[5].camp > 0, '局部修正生效');
+  eq(w.news[w.news.length - 1].regionId, 5, '通告新闻附带 regionId');
+  // 存档往返
+  var restored = MW.importSave(MW.exportSave(w));
+  eq(restored.grantReadyDay, w.grantReadyDay, '拨款冷却往返');
+  eq(restored.advisoryReadyDay, w.advisoryReadyDay, '通告冷却往返');
+  eq(MW.grantResearch(restored), false, '恢复后拨款仍在冷却');
+  eq(MW.issueAdvisory(restored, 5), false, '恢复后通告仍在冷却');
+  restored.research.deployed = true;
+  eq(MW.researchGrantStatus(restored), 'deployed', '解药部署后不再需要拨款');
 });
 T('setAidPriority 校验：非法区域拒绝、-1 取消、幂等、序列化往返', function () {
   var w = makeW({ seedStr: 'prio-val', anomaly: 'fog' });

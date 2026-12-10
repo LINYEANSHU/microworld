@@ -175,11 +175,11 @@
         w.stats.bursts++;
         r._burstDay = day;
         if (w.stats.bursts % 6 === 1 && rd.urb > 0.6) {
-          MW.pushNews(w, '异常', MW.T('sim.burst', '{r}出现齐鸣式集群传播，单日接触链激增', { r: MW.regionName(i) }), 2);
+          MW.pushNews(w, '异常', MW.T('sim.burst', '{r}出现齐鸣式集群传播，单日接触链激增', { r: MW.regionName(i) }), 2, i);
         }
       }
       if (p.reappear > 0 && sig > p.latent && E > 20000 && rng.chance(0.08)) {
-        MW.pushNews(w, '异常', MW.T('sim.wake', '{r}出现唤醒波：沉寂感染灶再度活跃', { r: MW.regionName(i) }), 2);
+        MW.pushNews(w, '异常', MW.T('sim.wake', '{r}出现唤醒波：沉寂感染灶再度活跃', { r: MW.regionName(i) }), 2, i);
       }
     }
 
@@ -231,8 +231,12 @@
     return g > f ? g : f;
   };
 
-  MW.pushNews = function (w, cat, text, sev) {
-    w.news.push({ day: w.day, cat: cat, text: text, sev: sev || 1 });
+  MW.pushNews = function (w, cat, text, sev, regionId) {
+    var item = { day: w.day, cat: cat, text: text, sev: sev || 1 };
+    if (typeof regionId === 'number' && regionId >= 0 && regionId < MW.REGIONS.length) {
+      item.regionId = regionId | 0;
+    }
+    w.news.push(item);
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = MW;

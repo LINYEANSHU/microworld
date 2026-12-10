@@ -23,6 +23,7 @@
   var _tickAcc = 0, _tickN = 0;
   var _fpsC = 0, _fpsT = 0;
   var _hudT = 0, _autoevoSetting = true;
+  var _prevCureHalf = false, _prevCureDeployed = false;
   var initialSave = null;
 
   // ---------- 启动 ----------
@@ -34,14 +35,21 @@
     MW.Renderer.bindInput($('map'), MW.UI);
     try { MW.Packs.restore(); } catch (e) { /* 场景包损坏不阻塞启动 */ }
     MW.UI.fillSetup();
+    MW.UI.renderStartScenarios();
     MW.UI.initSettings(settings);
+    _autoevoSetting = settings.autoEvo !== false;
     MW.UI.bind({
       isPaused: function () { return paused; },
       isAutoEvo: function () { return _autoevoSetting; },
-      onAutoEvo: function (v) { _autoevoSetting = v; settings.autoEvo = v; MW.saveSettings(settings); },
+      onAutoEvo: setAutoEvo,
+      onSoundToggle: setSoundOn,
+      startScenario: startScenario,
+      copySeedLink: copySeedLink,
       manualBuy: manualBuy,
       setAidPriority: setAidPriority,
       sendRelief: sendRelief,
+      grantResearch: grantResearch,
+      issueAdvisory: issueAdvisory,
       togglePause: togglePause,
       setSpeed: setSpeed,
       setQuality: setQuality,
@@ -50,6 +58,7 @@
       setLang: setLang,
       perf: perfText
     });
+    MW.UI.syncModeAndSound();
     $('sel-lang').value = MW.LANG;
     // 开始屏
     $('btn-start').onclick = function () {
@@ -103,6 +112,7 @@
       if (world && !checkpoint(false) && !window.confirm(MW.T('menu.quitUnsaved',
         '保存失败。返回首页将丢失未保存的进度。仍要返回吗？'))) return;
       running = false;
+      clearUrlQuery();
       MW.UI.show('screen-start');
       setTimeout(function () { location.reload(); }, 50);
     };
@@ -110,8 +120,12 @@
     $('btn-end-new').onclick = function () {
       $('overlay-ending').classList.add('hidden');
       running = false;
+      clearUrlQuery();
       setTimeout(function () { location.reload(); }, 30);
     };
+    // URL 参数直启：?scen=<id>&anom=<id>&seed=<n>
+    var qOpts = parseQueryStart();
+    if (qOpts) startGame(qOpts);
     // 窗口尺寸记忆
     window.addEventListener('resize', onResize);
     restoreWindowSize();
@@ -167,6 +181,75 @@
     };
   }
 
+  function startScenario(scenId, anomId) {
+    var o = defaultStart();
+    o.scenario = scenId || 'std';
+    o.anomaly = anomId || null;
+    startGame(o);
+  }
+
+  function parseQueryStart() {
+    try {
+      if (!window.location || !window.location.search || typeof URLSearchParams === 'undefined') return null;
+      var q = new URLSearchParams(window.location.search);
+      var scen = q.get('scen');
+      var anom = q.get('anom');
+      var seed = q.get('seed');
+      if (!scen && !anom && !seed) return null;
+      var o = defaultStart();
+      if (scen && MW.SCENARIOS.some(function (s) { return s.id === scen; })) o.scenario = scen;
+      if (anom && MW.ANOMALIES.some(function (a) { return a.id === anom; })) o.anomaly = anom;
+      if (seed && seed.trim()) o.seedStr = seed.trim().slice(0, 64);
+      return o;
+    } catch (e) { return null; }
+  }
+
+  function clearUrlQuery() {
+    try {
+      if (window.location && window.location.search && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function buildSeedUrl(w) {
+    var base = (window.location && window.location.origin && window.location.origin !== 'null')
+      ? (window.location.origin + window.location.pathname)
+      : (window.location ? window.location.href.split('?')[0].split('#')[0] : '');
+    var q = new URLSearchParams();
+    q.set('scen', w.scenarioId);
+    q.set('anom', w.anomalyId);
+    q.set('seed', w.seedStr);
+    return base + '?' + q.toString();
+  }
+
+  function copySeedLink() {
+    if (!world) return;
+    var url = buildSeedUrl(world);
+    function ok() { MW.UI.toast(MW.T('toast.linkCopied', '已复制分享种子链接')); }
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var copied = document.execCommand('copy');
+        ta.remove();
+        if (copied) ok();
+        else MW.UI.toast(MW.T('toast.linkCopyFail', '无法复制链接'), true);
+      } catch (e) {
+        MW.UI.toast(MW.T('toast.linkCopyFail', '无法复制链接'), true);
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(ok, fallback);
+    } else {
+      fallback();
+    }
+  }
+
   function startGame(o) {
     world = MW.createWorld(o);
     settings.eventFreq = o.eventFreq; settings.style = o.style; settings.offCapH = o.offCapH;
@@ -199,8 +282,10 @@
     MW.UI.bindWorld(world);
     MW.Renderer.bindWorld(world);
     MW.Renderer.setQuality(settings.quality);
-    _autoevoSetting = settings.autoEvo;
-    MW.UI.openDrawer ? null : null;
+    _autoevoSetting = settings.autoEvo !== false;
+    _prevCureHalf = !!(world.stats && world.stats.halvedNoted);
+    _prevCureDeployed = !!(world.research && world.research.deployed);
+    MW.UI.syncModeAndSound();
     MW.UI.closeDrawer();
   }
 
@@ -277,11 +362,25 @@
 
   function checkNews() {
     var w = world;
+    var silent = catchupQueue >= 0;
+    var playedSpecial = false;
+    if (w.research.deployed && !_prevCureDeployed) {
+      _prevCureDeployed = true;
+      if (!silent) { MW.Audio.playCure(true); playedSpecial = true; }
+    } else if (w.stats.halvedNoted && !_prevCureHalf) {
+      _prevCureHalf = true;
+      if (!silent) { MW.Audio.playCure(false); playedSpecial = true; }
+    }
+    if (w.evoLog.length > (MW.UI.lastEvoCount || 0)) {
+      MW.UI.lastEvoCount = w.evoLog.length;
+      if (!silent && !playedSpecial) { MW.Audio.playEvo(); playedSpecial = true; }
+    }
     if (w.news.length && w.news[w.news.length - 1].day > (MW.UI.lastNewsDay || -1)) {
       var item = w.news[w.news.length - 1];
       // 逐条推送（低频，模拟中一次可能生成多条——只推最后一条，其余进时间线）
       MW.UI.lastNewsDay = item.day;
       MW.UI.pushNewsItem(item);
+      if (!silent && !playedSpecial && item.sev >= 2) MW.Audio.playNews(item.sev);
     }
   }
 
@@ -289,6 +388,7 @@
     if (world.flags.ended && !MW.UI.endNoted) {
       MW.UI.endNoted = true;
       checkpoint(true);
+      MW.Audio.playEnding(world.flags.ended);
       MW.UI.showEnding(world);
     }
   }
@@ -371,10 +471,37 @@
       reason: MW.T('evo.manualReason', '观察者手动干预购买')
     });
     MW.pushNews(world, '演化', MW.T('evo.manual', '观察者主动引导异常演化出【{n}】', { n: MW.traitName(t.id) }), 1);
+    MW.UI.lastEvoCount = world.evoLog.length;
+    MW.Audio.playEvo();
     MW.UI.renderTab();
   }
 
-  // ---------- 手动干预（可选）：优先援助 ----------
+  function setAutoEvo(v) {
+    _autoevoSetting = !!v;
+    settings.autoEvo = _autoevoSetting;
+    MW.saveSettings(settings);
+    MW.UI.syncModeAndSound();
+    if (world && MW.UI.tab === 'evo') MW.UI.renderTab();
+    MW.UI.toast(_autoevoSetting
+      ? MW.T('toast.modeAuto', '已切换为自动观察：异常自主演化')
+      : MW.T('toast.modeGuide', '已切换为引导演化：可在演化页手动选择特性'));
+  }
+
+  function setSoundOn(on) {
+    settings.soundOn = !!on;
+    settings.muted = !settings.soundOn;
+    MW.saveSettings(settings);
+    MW.Audio.setMuted(!settings.soundOn);
+    MW.UI.syncModeAndSound();
+    if (settings.soundOn) {
+      MW.Audio.playUnlock();
+      MW.UI.toast(MW.T('toast.soundOn', '已开启轻柔遥测提示音'));
+    } else {
+      MW.UI.toast(MW.T('toast.soundOff', '已静音'));
+    }
+  }
+
+  // ---------- 手动干预（可选）：优先援助 & 观察者指令 ----------
   function setAidPriority(idx) {
     if (!world) return;
     var okp = MW.setAidPriority(world, idx);
@@ -386,6 +513,20 @@
     if (!MW.sendRelief(world, idx)) return;
     checkpoint(true);
     MW.UI.toast(MW.T('relief.arrived', '应急补给已送达{r}，医疗承载暂时提升', { r: MW.regionName(idx) }));
+  }
+
+  function grantResearch() {
+    if (!world || !MW.grantResearch(world)) return;
+    checkpoint(true);
+    MW.UI.updateHUD();
+    MW.UI.toast(MW.T('directive.grantToast', '科研专项拨款已批准：全球研究 +30%（持续{d}天）', { d: MW.GRANT_DAYS }));
+  }
+
+  function issueAdvisory(idx) {
+    if (!world || !MW.issueAdvisory(world, idx)) return;
+    checkpoint(true);
+    MW.UI.updateHUD();
+    MW.UI.toast(MW.T('directive.advisoryToast', '已向{r}发布公众防护通告：警觉与卫生防护提升', { r: MW.regionName(idx) }));
   }
 
   // ---------- 速度 / 暂停 / 迷你 / 画质 ----------

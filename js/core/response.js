@@ -5,7 +5,12 @@
   var MW = globalThis.MW;
   var U = MW.U;
   var RELIEF_COST = 3, RELIEF_GRANT = 0.35, RELIEF_INTERVAL = 14, AID_CAP = 1.2;
+  var GRANT_COST = 12, GRANT_DAYS = 25, GRANT_MULT = 1.3, GRANT_INTERVAL = 45;
+  var ADVISORY_DAYS = 20, ADVISORY_AW = 0.18, ADVISORY_CAMP = 0.12, ADVISORY_INTERVAL = 21;
   MW.RELIEF_COST = RELIEF_COST;
+  MW.GRANT_COST = GRANT_COST;
+  MW.GRANT_DAYS = GRANT_DAYS;
+  MW.ADVISORY_DAYS = ADVISORY_DAYS;
 
   MW.reliefStatus = function (w, index) {
     if (!w || w.flags.ended || !Number.isInteger(index) || !w.regions[index]) return 'unavailable';
@@ -21,7 +26,42 @@
     w.reliefReadyDay = w.day + RELIEF_INTERVAL;
     var region = w.regions[index];
     region.aid = Math.min(AID_CAP, region.aid + RELIEF_GRANT);
-    MW.pushNews(w, '援助', MW.T('relief.arrived', '应急补给已送达{r}，医疗承载暂时提升', { r: MW.regionName(index) }), 1);
+    MW.pushNews(w, '援助', MW.T('relief.arrived', '应急补给已送达{r}，医疗承载暂时提升', { r: MW.regionName(index) }), 1, index);
+    return true;
+  };
+
+  MW.researchGrantStatus = function (w) {
+    if (!w || w.flags.ended) return 'unavailable';
+    if (w.research && w.research.deployed) return 'deployed';
+    if (w.day < (w.grantReadyDay || 0)) return 'cooldown';
+    if (w.aidPool < GRANT_COST) return 'stock';
+    return 'ready';
+  };
+
+  MW.grantResearch = function (w) {
+    if (MW.researchGrantStatus(w) !== 'ready') return false;
+    w.aidPool -= GRANT_COST;
+    w.grantReadyDay = w.day + GRANT_INTERVAL;
+    w.mods.push({ until: w.day + GRANT_DAYS, g: { research: GRANT_MULT } });
+    MW.pushNews(w, '研究', MW.T('directive.grantNews', '观察者拨付科研专项经费：全球研究动能短期提升（+30%，持续{d}天）', { d: GRANT_DAYS }), 1);
+    return true;
+  };
+
+  MW.advisoryStatus = function (w, index) {
+    if (!w || w.flags.ended || !Number.isInteger(index) || !w.regions[index]) return 'unavailable';
+    if (w.day < (w.advisoryReadyDay || 0)) return 'cooldown';
+    return 'ready';
+  };
+
+  MW.issueAdvisory = function (w, index) {
+    if (MW.advisoryStatus(w, index) !== 'ready') return false;
+    w.advisoryReadyDay = w.day + ADVISORY_INTERVAL;
+    var region = w.regions[index];
+    region.aw = Math.min(1, region.aw + 0.12);
+    var rg = {};
+    rg[index] = { aw: ADVISORY_AW, camp: ADVISORY_CAMP };
+    w.mods.push({ until: w.day + ADVISORY_DAYS, rg: rg });
+    MW.pushNews(w, '医疗', MW.T('directive.advisoryNews', '观察者向{r}发布公众防护通告：警觉与卫生防护短期提升', { r: MW.regionName(index) }), 1, index);
     return true;
   };
 
@@ -96,7 +136,7 @@
         w.aidPool -= grant * 10;
         if (grant > 0.15 && w.day - (R[idx].lastAidNews || -99) > 30) {
           R[idx].lastAidNews = w.day;
-          MW.pushNews(w, '援助', MW.T('resp.aidArrive', '援助物资抵达{r}：医疗承载短期提升', { r: MW.regionName(idx) }), 1);
+          MW.pushNews(w, '援助', MW.T('resp.aidArrive', '援助物资抵达{r}：医疗承载短期提升', { r: MW.regionName(idx) }), 1, idx);
         }
       }
       if (w.aidPool < 0) w.aidPool = 0;
@@ -125,14 +165,14 @@
       } else {
         for (i = 0; i < closedNow.length; i++) {
           MW.pushNews(w, '封锁', MW.T('resp.closed', '{r}关闭{w}路通道',
-            { r: MW.regionName(closedNow[i][0]), w: MW.T('resp.w' + { '空': 'Air', '海': 'Sea', '陆': 'Land' }[closedNow[i][1]], closedNow[i][1]) }), 2);
+            { r: MW.regionName(closedNow[i][0]), w: MW.T('resp.w' + { '空': 'Air', '海': 'Sea', '陆': 'Land' }[closedNow[i][1]], closedNow[i][1]) }), 2, closedNow[i][0]);
         }
       }
     }
     if (openedNow.length && openedNow.length <= 4) {
       for (i = 0; i < openedNow.length; i++) {
         MW.pushNews(w, '封锁', MW.T('resp.opened', '{r}恢复{w}路通行',
-          { r: MW.regionName(openedNow[i][0]), w: MW.T('resp.w' + { '空': 'Air', '海': 'Sea', '陆': 'Land' }[openedNow[i][1]], openedNow[i][1]) }), 1);
+          { r: MW.regionName(openedNow[i][0]), w: MW.T('resp.w' + { '空': 'Air', '海': 'Sea', '陆': 'Land' }[openedNow[i][1]], openedNow[i][1]) }), 1, openedNow[i][0]);
       }
     }
     // 封锁写入连接（新闻与模型一致的唯一写入点）
