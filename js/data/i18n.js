@@ -105,7 +105,7 @@
     'set.topmost': 'Always on top: launch via the included .bat launcher (browsers cannot set it themselves)',
     'set.quality': 'Quality',
     'set.lang': 'Language / 语言',
-    'q.full': 'Full effects', 'q.low': 'Reduced', 'q.min': 'Minimal',
+    'q.full': 'Full effects', 'q.low': 'Reduced', 'q.min': 'Low (redraw on change)',
     'set.close': 'Close',
     'perf.target': 'Target: 60 FPS · ≤1 core steady-state · process tree ≤512 MiB (see test report)',
     'resp.aidArrive': 'Aid arrives in {r}: medical capacity boosted short-term',
@@ -128,7 +128,7 @@
     // 抽屉
     'tab.region': 'Region', 'tab.evo': 'Evolution', 'tab.trend': 'Trends', 'tab.timeline': 'Timeline',
     'drawer.hide': '×hide', 'drawer.open': 'Details ◂',
-    'drawer.clickHint': 'Click any region on the map.<br><br>Scroll to zoom, drag to pan.',
+    'drawer.clickHint': 'Select a region on the map.<br><br>Drag to pan or use the arrow keys on the map. Zoom with the wheel or + / −. Press R to reset.',
     'region.pop': 'Population', 'region.dead': 'Deaths', 'region.comp': 'Composition',
     'region.resp': 'Response state', 'region.closures': 'Closures', 'region.none': 'None',
     'region.aware': 'Alertness', 'region.aid': 'Aid bonus', 'region.camp': 'Hygiene', 'region.output': 'Economy',
@@ -203,6 +203,10 @@
     'lens.med': 'Medical & Aid',
     'lens.reset': 'Reset',
     'lens.resetTitle': 'Reset map view (R)',
+    'map.controls': 'Map controls',
+    'map.label': 'World map. Arrow keys to pan, plus and minus to zoom, R to reset.',
+    'map.zoomIn': 'Zoom in',
+    'map.zoomOut': 'Zoom out',
     'news.jumpHint': 'Click to inspect {r}',
     // 观察模式切换 & 观察者指令
     'mode.auto': 'Auto Observe',
@@ -405,6 +409,9 @@
   // 回退值用显式中文（不能用当前 DOM 文本——切走一次就会漂移）。
   MW.applyLang = function () {
     if (typeof document === 'undefined') return;
+    document.documentElement.lang = MW.LANG === 'en' ? 'en' : 'zh-CN';
+    document.getElementById('btn-lang').textContent = MW.LANG === 'en' ? '中文' : 'EN';
+    document.getElementById('sel-lang').value = MW.LANG;
     function set(id, key, zh) {
       var el = document.getElementById(id);
       if (el) el.textContent = MW.T(key, zh);
@@ -449,6 +456,13 @@
     set('drawer-open', 'drawer.open', '详情 ◂');
     set('drawer-close', 'drawer.hide', '×隐藏');
     setMixed('whatnow-head', 'what.title', '刚才发生了什么');
+    document.getElementById('map').setAttribute('aria-label', MW.T('map.label', '世界区域地图，方向键平移，加减键缩放，R 复位'));
+    document.getElementById('map-controls').setAttribute('aria-label', MW.T('map.controls', '地图控制'));
+    var zoomIn = document.getElementById('btn-zoom-in'), zoomOut = document.getElementById('btn-zoom-out');
+    zoomIn.setAttribute('aria-label', MW.T('map.zoomIn', '放大地图'));
+    zoomOut.setAttribute('aria-label', MW.T('map.zoomOut', '缩小地图'));
+    zoomIn.title = zoomIn.getAttribute('aria-label') + ' (+)';
+    zoomOut.title = zoomOut.getAttribute('aria-label') + ' (−)';
     var lensBtns = document.querySelectorAll('.lens-btn');
     var lensKeys = { inf: ['lens.inf', '感染'], alert: ['lens.alert', '警觉封锁'], med: ['lens.med', '医疗援助'] };
     for (var li = 0; li < lensBtns.length; li++) {
@@ -480,6 +494,10 @@
     setMixed('ck-muted', 'set.muted', '静音（默认静默，取消勾选可开启轻柔遥测提示音）');
     setMixed('ck-topmost-hint', 'set.topmost', '置顶：请使用目录下“启动微疫世界.bat”启动（浏览器内置窗口无法自我置顶）');
     setMixed('lbl-quality', 'set.quality', '画质');
+    var quality = document.getElementById('sel-quality').options;
+    quality[0].textContent = MW.T('q.full', '完整特效');
+    quality[1].textContent = MW.T('q.low', '精简');
+    quality[2].textContent = MW.T('q.min', '最低（按需重绘）');
     setMixed('lbl-lang', 'set.lang', 'Language / 语言');
     var ab = document.getElementById('about-h'); if (ab) ab.textContent = MW.T('about.h', '关于《微疫世界》');
     ['about-p1', 'about-p2', 'about-p3'].forEach(function (id, ix) {

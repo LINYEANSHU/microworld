@@ -109,7 +109,7 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
 
   <!-- ===== 游戏屏 ===== -->
   <div id="screen-game" class="hidden">
-    <canvas id="map" aria-label="世界区域地图"></canvas>
+    <canvas id="map" tabindex="0" aria-label="世界区域地图，方向键平移，加减键缩放，R 复位"></canvas>
 
     <div id="hud-top">
       <div class="hud-left">
@@ -139,13 +139,17 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
     </div>
 
     <!-- 地图视角与快捷控制 -->
-    <div id="map-controls" role="toolbar" aria-label="Map controls">
+    <div id="map-controls" role="toolbar" aria-label="地图控制">
       <div class="lens-group" role="group">
         <button class="lens-btn on" type="button" data-lens="inf" aria-pressed="true">感染</button>
         <button class="lens-btn" type="button" data-lens="alert" aria-pressed="false">警觉封锁</button>
         <button class="lens-btn" type="button" data-lens="med" aria-pressed="false">医疗援助</button>
       </div>
-      <button id="btn-reset-view" class="map-ctl-btn" type="button" title="重置地图视角（快捷键 R）">复位</button>
+      <div class="map-zoom">
+        <button id="btn-zoom-out" type="button" aria-label="缩小地图" title="缩小地图（−）">−</button>
+        <button id="btn-reset-view" type="button" title="重置地图视角（快捷键 R）">复位</button>
+        <button id="btn-zoom-in" type="button" aria-label="放大地图" title="放大地图（+）">+</button>
+      </div>
       <button id="btn-grant-hud" class="map-ctl-btn grant-btn" type="button" title="科研拨款：消耗援助库存提升全球研究进度">科研拨款</button>
     </div>
 
@@ -169,7 +173,7 @@ window.onerror = function (m, s, l, c) { window.__errs.push(String(m) + ' @ ' + 
       <label class="ck"><input type="checkbox" id="ck-muted" checked> 静音（默认静默，取消勾选可开启轻柔遥测提示音）</label>
       <label class="ck"><input type="checkbox" id="ck-topmost-hint"> 置顶：请使用目录下“启动微疫世界.bat”启动（浏览器内置窗口无法自我置顶）</label>
       <label id="lbl-quality">画质
-        <select id="sel-quality"><option value="2">完整特效</option><option value="1">精简</option><option value="0">最低</option></select>
+        <select id="sel-quality"><option value="2">完整特效</option><option value="1">精简</option><option value="0">最低（按需重绘）</option></select>
       </label>
       <label id="lbl-lang">Language / 语言
         <select id="sel-lang"><option value="zh">中文</option><option value="en">English</option></select>

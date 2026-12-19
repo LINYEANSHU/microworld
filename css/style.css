@@ -130,6 +130,7 @@ select, input[type="text"] {
 #screen-game { position: fixed; inset: 0; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 #map.grabbing { cursor: grabbing; }
+#map:focus-visible { outline-offset: -3px; }
 
 #hud-top {
   position: absolute; top: 0; left: 0; right: 0; height: var(--hud-height); z-index: 10;
@@ -188,17 +189,20 @@ select, input[type="text"] {
   position: absolute; top: calc(var(--hud-height) + 10px); left: 10px; z-index: 9;
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
-.lens-group {
+.lens-group, .map-zoom {
   display: inline-flex; border: 1px solid var(--line); border-radius: 12px;
   background: var(--panel); overflow: hidden; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
 }
-.lens-btn {
+.lens-btn, .map-zoom button {
   border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--dim);
   padding: 5px 10px; font-size: 11px; cursor: pointer; white-space: nowrap;
 }
-.lens-btn:last-child { border-right: 0; }
-.lens-btn:hover { background: rgba(120, 200, 220, 0.08); color: var(--txt); }
+.lens-btn:last-child, .map-zoom button:last-child { border-right: 0; }
+.lens-btn:hover, .map-zoom button:hover { background: rgba(120, 200, 220, 0.08); color: var(--txt); }
 .lens-btn.on { background: rgba(79, 216, 176, 0.18); color: #eafff8; }
+.map-zoom button { color: var(--txt); }
+#btn-zoom-in, #btn-zoom-out { min-width: 32px; padding: 0 7px; font-size: 17px; line-height: 1; }
+.lens-btn:focus-visible, .map-zoom button:focus-visible { outline-offset: -2px; }
 .map-ctl-btn {
   border: 1px solid var(--line); background: var(--panel); color: var(--txt);
   border-radius: 12px; padding: 5px 10px; font-size: 11px; cursor: pointer; white-space: nowrap;
@@ -406,8 +410,12 @@ button { font-family: inherit; }
   .speeds { flex: 1; border-radius: 8px; }
   .spd { flex: 1; padding: 7px 4px; min-height: 36px; }
   .hud-btn { min-height: 36px; padding: 6px 8px; border-radius: 8px; font-size: 11px; }
-  #map-controls { left: 8px; right: 8px; gap: 5px; }
-  .lens-btn, .map-ctl-btn { padding: 6px 8px; font-size: 11px; }
+  #map-controls { left: 8px; right: 8px; gap: 5px; display: grid; grid-template-columns: max-content max-content 1fr; pointer-events: none; }
+  #map-controls > * { pointer-events: auto; }
+  .lens-group { grid-column: 1 / -1; justify-self: start; }
+  .lens-btn, .map-ctl-btn, .map-zoom button { min-height: 34px; padding: 6px 8px; font-size: 11px; }
+  #btn-zoom-in, #btn-zoom-out { min-width: 36px; }
+  #drawer-open { top: calc(var(--hud-height) + 51px); right: 8px; min-height: 36px; }
   #whatnow { width: calc(100% - 20px); }
   #whatnow-head { min-height: 40px; align-items: center; }
   #whatnow-body { max-height: 104px; }
@@ -422,6 +430,14 @@ button { font-family: inherit; }
   body.mini .hud-day { display: block; }
   body.mini .hud-stats { justify-content: space-between; }
   body.mini .spd, body.mini .hud-btn { min-height: 28px; padding-top: 4px; padding-bottom: 4px; }
+}
+@media (max-width: 420px) {
+  .hud-right { gap: 3px; }
+  .hud-btn { padding-inline: 4px; font-size: 10px; }
+  .spd { padding-inline: 0; font-size: 11px; }
+  .hud-stats .stat { display: grid; grid-template-columns: max-content auto; gap: 0; line-height: 1.05; }
+  .stat i { grid-column: 1 / -1; font-size: 10px; }
+  .stat b { font-size: 11px; }
 }
 @media (max-height: 540px) {
   .screen { align-items: flex-start; }

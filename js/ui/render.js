@@ -1,5 +1,4 @@
-// render.js — 地图渲染器：静态陆地离屏层 + 每帧动态层。
-// 仿真数据仅在 simTick 时更新为"目标值"，每帧只做插值与绘制——绝不每帧重算世界。
+// render.js — 地图渲染器：陆地与连线共用离屏层，最低画质和减少动态效果时按需绘制。
 'use strict';
 (function () {
   var MW = globalThis.MW;
@@ -27,9 +26,14 @@
     fps: 0, _fc: 0, _ft: 0
   };
   MW.Renderer = R;
+  var motionQuery, stillFrame = null;
+  function stillMap() {
+    return R.quality === 0 || (motionQuery && motionQuery.matches);
+  }
 
   R.init = function (canvas) {
     R.canvas = canvas;
+    motionQuery = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
     // willReadFrequently: 强制 Chromium 使用 CPU 软件画布——本作不占用 GPU（训练机器友好）
     R.ctx = canvas.getContext('2d', { willReadFrequently: true });
     R.resize();
@@ -56,6 +60,7 @@
       if (!rc) continue;
       var p = px(rd.lon, rd.lat);
       rc.cx = p[0]; rc.cy = p[1];
+      rc.sr = markerRadius(rc);
     }
   };
 
@@ -80,10 +85,10 @@
   };
   R.setLens = function (lens) {
     if (lens !== 'inf' && lens !== 'alert' && lens !== 'med') return;
+    if (R.lens === lens) return;
+    if (R.lens === 'alert' || lens === 'alert') R.needStatic = true;
     R.lens = lens;
-    R.lastSimDay = -1;
-    R._labels.day = -1;
-    if (R.world) R.onSimTick(R.world);
+    if (R.world) R.onSimTick(R.world, true);
   };
   R.focusRegion = function (id) {
     if (typeof id !== 'number' || id < 0 || id >= MW.REGIONS.length) return;
@@ -97,8 +102,7 @@
     var yNorm = (LAT_MAX - rd.lat) / (LAT_MAX - LAT_MIN);
     var tx = visW * 0.5 - xNorm * WS.w * targetS;
     var ty = R.H * 0.5 - yNorm * WS.h * targetS;
-    var reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || R.quality === 0) {
+    if (stillMap()) {
       R.view.s = targetS; R.view.x = tx; R.view.y = ty;
       R._animView = null;
       R.needStatic = true;
@@ -106,22 +110,23 @@
     } else {
       R._animView = { x: tx, y: ty, s: targetS };
     }
-    var rc = R.rc[id];
-    if (rc && R.quality > 0) {
-      var p = px(rd.lon, rd.lat);
-      addFx(p[0], p[1], 1.35, '#90c8af', 'focus');
-    }
+    if (R.rc[id] && !stillMap()) addFx(id, 1.35, '#90c8af', 'focus');
   };
-  // 热路径版本：写入调用方提供的暂存数组，零分配（算式与 px 完全一致）
-  function pxInto(lon, lat, out) {
+  function px(lon, lat) {
     var x = (lon - LON_MIN) / (LON_MAX - LON_MIN);
     var y = (LAT_MAX - lat) / (LAT_MAX - LAT_MIN);
-    out[0] = R.view.x + x * WS.w * R.view.s;
-    out[1] = R.view.y + y * WS.h * R.view.s;
-    return out;
+    return [R.view.x + x * WS.w * R.view.s, R.view.y + y * WS.h * R.view.s];
   }
-  function px(lon, lat) { return pxInto(lon, lat, [0, 0]); }
-  var _pa = [0, 0], _pb = [0, 0]; // 每帧热路径共用暂存（同帧内两处独立使用时各自成对）
+
+  R.zoomAt = function (factor, mx, my) {
+    var ns = U.clamp(R.view.s * factor, 0.4, 8);
+    R._animView = null;
+    if (ns === R.view.s) return;
+    R.view.x = mx - (mx - R.view.x) * (ns / R.view.s);
+    R.view.y = my - (my - R.view.y) * (ns / R.view.s);
+    R.view.s = ns;
+    R.needStatic = true;
+  };
 
   R.bindInput = function (canvas, ui) {
     var drag = null;
@@ -129,6 +134,8 @@
       if (!e.isPrimary || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       R._animView = null;
+      R.hover = -1;
+      if (ui) ui.hover(-1, 0, 0);
       drag = { x: e.clientX, y: e.clientY, vx: R.view.x, vy: R.view.y, moved: false };
       canvas.classList.add('grabbing');
     });
@@ -137,6 +144,7 @@
       if (drag) {
         var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+        if (!drag.moved) return;
         R.view.x = drag.vx + dx; R.view.y = drag.vy + dy;
         R.needStatic = true;
       } else if (R.world) {
@@ -162,22 +170,19 @@
     });
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
-      R._animView = null;
-      var f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      var ns = U.clamp(R.view.s * f, 0.4, 8);
-      var mx = e.clientX, my = e.clientY;
-      R.view.x = mx - (mx - R.view.x) * (ns / R.view.s);
-      R.view.y = my - (my - R.view.y) * (ns / R.view.s);
-      R.view.s = ns;
-      R.needStatic = true;
+      if (!e.deltaY) return;
+      R.zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+      R.hover = -1;
+      if (ui) ui.hover(-1, 0, 0);
     }, { passive: false });
   };
 
   R.pick = function (sx, sy) {
+    if (R.needStatic) R.reproject();
     var best = -1, bd = 1e9;
     for (var i = 0; i < R.rc.length; i++) {
       var rc = R.rc[i]; if (!rc) continue;
-      var dx = sx - rc.sx, dy = sy - rc.sy;
+      var dx = sx - rc.cx, dy = sy - rc.cy;
       var d = dx * dx + dy * dy;
       var rr = Math.max(9, rc.sr + 4);
       if (d < rr * rr && d < bd) { bd = d; best = i; }
@@ -185,7 +190,8 @@
     return best;
   };
 
-  // —— 静态层：海洋 + 陆地轮廓 ——
+  // —— 静态层：海洋 + 陆地轮廓 + 当前连线；不额外分配整屏画布 ——
+  var blockedLinks = [];
   R.drawStatic = function () {
     var ctx = R.sctx, W = R.static_.width, H = R.static_.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -224,24 +230,41 @@
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    R.needStatic = false;
     R.reproject();
+    if (R.world && R.view.s > 0.75) {
+      var links = R.world.links;
+      ctx.lineWidth = R.lens === 'alert' ? 0.8 : 0.6;
+      for (i = 0; i < links.length; i++) {
+        var lk = links[i], a = R.rc[lk.a], b = R.rc[lk.b];
+        var blocked = blockedLinks[i] = lk.cls[lk.type] === 0;
+        if (R.lens === 'alert') {
+          ctx.strokeStyle = blocked ? 'rgba(255,107,107,0.42)' : 'rgba(130,190,205,0.08)';
+        } else {
+          ctx.strokeStyle = blocked ? 'rgba(150,120,120,0.10)' :
+            (lk.type === 2 ? 'rgba(140,200,225,0.13)' : (lk.type === 1 ? 'rgba(110,190,170,0.12)' : 'rgba(180,170,140,0.10)'));
+        }
+        ctx.beginPath(); ctx.moveTo(a.cx, a.cy); ctx.lineTo(b.cx, b.cy); ctx.stroke();
+      }
+    }
+    R.needStatic = false;
   };
 
   // —— 绑定世界：建立区域视觉缓存 ——
   R.bindWorld = function (w) {
     R.world = w;
+    R.needStatic = true;
+    R.hover = -1;
     R.lastSimDay = -1;
     R.rc = [];
     var ac = hexRgb(anomColor(w));
     for (var i = 0; i < w.regions.length; i++) {
       var rd = MW.REGIONS[i], p = px(rd.lon, rd.lat);
       R.rc.push({
-        cx: p[0], cy: p[1], r: baseR(rd),
-        sx: p[0], sy: p[1], sr: baseR(rd) * R.view.s,
+        cx: p[0], cy: p[1], r: baseR(rd), sr: 0,
         cr: 38, cg: 86, cb: 92, tr: 38, tg: 86, tb: 92, // 当前色与目标色
         ac: ac, pulse: 0, crystal: 0
       });
+      R.rc[i].sr = markerRadius(R.rc[i]);
     }
     R.fx = []; R.trav = [];
     R._labels.day = -1; R._labels.list = []; // 换世界后强制重算标签候选
@@ -256,11 +279,25 @@
   function baseR(rd) {
     return 3.2 + Math.sqrt(rd.pop0 / 1e6) * 0.62; // 4~13px
   }
+  function markerRadius(rc) {
+    // 小屏压缩标记，放大地图时限制圆点的同步增长，让相邻区域能分开。
+    return Math.max(2.4, rc.r * Math.min(1, R.W / 840) * Math.min(R.view.s, 2));
+  }
 
   // —— 每个 simTick 调一次：更新目标值与视觉事件 ——
-  R.onSimTick = function (w) {
-    if (R.lastSimDay === w.day) return;
+  R.onSimTick = function (w, refresh) {
+    var newDay = R.lastSimDay !== w.day;
+    if (!newDay && !refresh) return;
+    stillFrame = null;
+    if (refresh) R._labels.day = -1;
     R.lastSimDay = w.day;
+    if (!R.needStatic && R.view.s > 0.75) {
+      for (var j = 0; j < w.links.length; j++) {
+        var link = w.links[j];
+        if (blockedLinks[j] !== (link.cls[link.type] === 0)) { R.needStatic = true; break; }
+      }
+    }
+    var animate = newDay && !stillMap();
     for (var i = 0; i < w.regions.length; i++) {
       var r = w.regions[i], rc = R.rc[i], rd = MW.REGIONS[i];
       if (!r || !rc) continue;
@@ -306,42 +343,41 @@
         rc.tg = rc.tg * (1 - rc.crystal * 0.6) + 215 * rc.crystal * 0.6;
         rc.tb = rc.tb * (1 - rc.crystal * 0.6) + 235 * rc.crystal * 0.6;
       }
+      // 同一天切换视角或更新面板时，只刷新颜色和标签，避免重复触发动画。
+      if (!animate) continue;
       // 脉冲强度：本地感染增长（与上一tick自身缓存比较）
       var cur = r.I + r.E;
       var growth = cur - (rc._prevI || 0);
       if (growth > 0) rc.pulse = Math.min(1, rc.pulse + growth / (rd.pop0 * 0.01 + 1e3));
       if (r._burstDay === w.day) {
         rc.pulse = 1;
-        if (R.quality > 0) addFx(rc.cx, rc.cy, 1.2, rc.ac, 'burst');
+        addFx(i, 1.2, rc.ac, 'burst');
       }
       rc._prevI = cur;
     }
     // 航线图标：视觉层基于实际压力挑几条"活跃通道"
-    if (R.quality > 0 && R.trav.length < (R.quality === 2 ? 80 : 30)) {
+    if (animate && R.trav.length < (R.quality === 2 ? 80 : 30)) {
       var links = w.links;
       for (var k = 0; k < 3; k++) {
         var lk = links[VR.int(links.length)];
         if (!lk || lk.cls[lk.type] === 0) continue;
-        var a = MW.REGIONS[lk.a], b = MW.REGIONS[lk.b];
         var src = w.regions[lk.a], dst = w.regions[lk.b];
         var dirAtoB = (src.I + src.E) > (dst.I + dst.E);
-        var pa = pxInto(dirAtoB ? a.lon : b.lon, dirAtoB ? a.lat : b.lat, _pa);
-        var pb = pxInto(dirAtoB ? b.lon : a.lon, dirAtoB ? a.lat : a.lat, _pb);
         R.trav.push({
-          x0: pa[0], y0: pa[1], x1: pb[0], y1: pb[1],
+          from: dirAtoB ? lk.a : lk.b, to: dirAtoB ? lk.b : lk.a,
           t: 0, dur: lk.type === 2 ? 2.2 : (lk.type === 1 ? 3.4 : 2.8),
           arc: lk.type !== 0, col: lk.type === 2 ? '#9fc9de' : (lk.type === 1 ? '#7fb9a8' : '#b3a98f')
         });
       }
     }
   };
-  function addFx(x, y, scale, col, kind) {
+  function addFx(id, scale, col, kind) {
     if (R.fx.length >= 64) R.fx.shift();
-    R.fx.push({ x: x, y: y, t: 0, dur: kind === 'burst' ? 1.6 : 2.4, sc: scale || 1, col: col });
+    R.fx.push({ id: id, t: 0, dur: kind === 'burst' ? 1.6 : 2.4, sc: scale || 1, col: col });
   }
   MW.addNewsFx = function (w, item) {
     // 新闻对应的地图涟漪：优先落在新闻关联区域，否则回退到最严重区域
-    if (R.quality === 0 || !w || !w.regions) return;
+    if (stillMap() || !w || !w.regions) return;
     var idx = -1;
     if (item && typeof item.regionId === 'number' && item.regionId >= 0 && item.regionId < R.rc.length) {
       idx = item.regionId;
@@ -354,21 +390,24 @@
       if (bv <= 0.001) idx = -1;
     }
     if (idx >= 0 && R.rc[idx]) {
-      var rc = R.rc[idx];
       var col = item.sev >= 3 ? '#ff6b6b' : '#e8b45a';
-      addFx(rc.cx, rc.cy, 1.5, col, 'news');
+      addFx(idx, 1.5, col, 'news');
     }
   };
 
   // —— 每帧 ——
   R.draw = function (now) {
+    var still = stillMap();
+    if (still && stillFrame && !R.needStatic && !R._animView &&
+        stillFrame.hover === R.hover && stillFrame.sel === R.sel &&
+        stillFrame.lang === MW.LANG && stillFrame.quality === R.quality) return;
     if (R._animView) {
       var av = R._animView;
       R.view.x += (av.x - R.view.x) * 0.18;
       R.view.y += (av.y - R.view.y) * 0.18;
       R.view.s += (av.s - R.view.s) * 0.18;
       R.needStatic = true;
-      if (Math.abs(av.x - R.view.x) < 0.8 && Math.abs(av.y - R.view.y) < 0.8 && Math.abs(av.s - R.view.s) < 0.005) {
+      if (still || (Math.abs(av.x - R.view.x) < 0.8 && Math.abs(av.y - R.view.y) < 0.8 && Math.abs(av.s - R.view.s) < 0.005)) {
         R.view.x = av.x; R.view.y = av.y; R.view.s = av.s;
         R._animView = null;
       }
@@ -380,36 +419,22 @@
     ctx.scale(R.dpr, R.dpr);
     var t = now / 1000;
 
-    // 连接
-    if (R.world && R.view.s > 0.75) {
-      var links = R.world.links;
-      ctx.lineWidth = R.lens === 'alert' ? 0.8 : 0.6;
-      for (var i = 0; i < links.length; i++) {
-        var lk = links[i];
-        var blocked = lk.cls[lk.type] === 0;
-        var a = MW.REGIONS[lk.a], b = MW.REGIONS[lk.b];
-        var pa = pxInto(a.lon, a.lat, _pa), pb = pxInto(b.lon, b.lat, _pb);
-        if (R.lens === 'alert') {
-          ctx.strokeStyle = blocked ? 'rgba(255,107,107,0.42)' : 'rgba(130,190,205,0.08)';
-        } else {
-          ctx.strokeStyle = blocked ? 'rgba(150,120,120,0.10)' :
-            (lk.type === 2 ? 'rgba(140,200,225,0.13)' : (lk.type === 1 ? 'rgba(110,190,170,0.12)' : 'rgba(180,170,140,0.10)'));
-        }
-        ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
-      }
-    }
-
     // 区域
     var w = R.world;
     if (!w) return;
-    var K = 0.1; // 颜色插值速度（每帧）
-    for (i = 0; i < R.rc.length; i++) {
-      var rc = R.rc[i], rd = MW.REGIONS[i], reg = w.regions[i];
-      rc.cr += (rc.tr - rc.cr) * K; rc.cg += (rc.tg - rc.cg) * K; rc.cb += (rc.tb - rc.cb) * K;
-      rc.pulse *= 0.965;
-      var breathe = 1 + Math.sin(t * 1.7 + i * 1.31) * 0.05 * (0.3 + rc.pulse * 2);
-      var rr = Math.max(2.4, rc.r * R.view.s) * breathe;
-      rc.sx = rc.cx; rc.sy = rc.cy; rc.sr = rr;
+    if (still) R.fx.length = R.trav.length = 0;
+    for (var i = 0; i < R.rc.length; i++) {
+      var rc = R.rc[i], reg = w.regions[i];
+      var rr = markerRadius(rc);
+      if (still) {
+        rc.cr = rc.tr; rc.cg = rc.tg; rc.cb = rc.tb; rc.pulse = 0;
+        rc._prevI = reg.I + reg.E;
+      } else {
+        rc.cr += (rc.tr - rc.cr) * 0.1; rc.cg += (rc.tg - rc.cg) * 0.1; rc.cb += (rc.tb - rc.cb) * 0.1;
+        rc.pulse *= 0.965;
+        rr *= 1 + Math.sin(t * 1.7 + i * 1.31) * 0.05 * (0.3 + rc.pulse * 2);
+      }
+      rc.sr = rr;
       ctx.beginPath();
       ctx.arc(rc.cx, rc.cy, rr, 0, 6.2832);
       ctx.fillStyle = 'rgb(' + (rc.cr | 0) + ',' + (rc.cg | 0) + ',' + (rc.cb | 0) + ')';
@@ -430,7 +455,7 @@
         if (w.aidPriority === i) {
           ctx.strokeStyle = 'rgba(232,180,90,0.92)';
           ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 5.2 + Math.sin(t * 3.5) * 1.2, 0, 6.2832); ctx.stroke();
+          ctx.beginPath(); ctx.arc(rc.cx, rc.cy, rr + 5.2 + (still ? 0 : Math.sin(t * 3.5) * 1.2), 0, 6.2832); ctx.stroke();
         }
       } else if (rc.pulse > 0.03) {
         ctx.strokeStyle = 'rgba(' + (rc.ac.r) + ',' + (rc.ac.g) + ',' + (rc.ac.b) + ',' + (rc.pulse * 0.5).toFixed(3) + ')';
@@ -451,7 +476,7 @@
       var ph = f.t / f.dur;
       if (ph >= 1) { R.fx.splice(i, 1); continue; }
       ctx.beginPath();
-      ctx.arc(f.x, f.y, 6 + ph * 42 * f.sc, 0, 6.2832);
+      ctx.arc(R.rc[f.id].cx, R.rc[f.id].cy, 6 + ph * 42 * f.sc, 0, 6.2832);
       ctx.strokeStyle = f.col;
       ctx.globalAlpha = (1 - ph) * 0.35;
       ctx.lineWidth = 1.5;
@@ -466,18 +491,13 @@
       tv.t += dt;
       var q = tv.t / tv.dur;
       if (q >= 1) { R.trav.splice(i, 1); continue; }
-      var xe, ye;
+      // 用当前投影定位，拖动和缩放时航线图标仍跟随端点。
+      var from = R.rc[tv.from], to = R.rc[tv.to];
+      var dx = to.cx - from.cx, dy = to.cy - from.cy;
+      var xe = from.cx + dx * q, ye = from.cy + dy * q;
       if (tv.arc) {
-        var mx = (tv.x0 + tv.x1) / 2, my = (tv.y0 + tv.y1) / 2;
-        var ddx = tv.x1 - tv.x0, ddy = tv.y1 - tv.y0;
-        var dl = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
-        var bulge = dl * 0.18;
-        var q1 = 1 - q;
-        xe = q1 * q1 * tv.x0 + 2 * q1 * q * (mx + (-ddy / dl) * bulge) + q * q * tv.x1;
-        ye = q1 * q1 * tv.y0 + 2 * q1 * q * (my + (ddx / dl) * bulge) + q * q * tv.y1;
-      } else {
-        xe = tv.x0 + (tv.x1 - tv.x0) * q;
-        ye = tv.y0 + (tv.y1 - tv.y0) * q;
+        var arc = 0.36 * (1 - q) * q;
+        xe -= dy * arc; ye += dx * arc;
       }
       ctx.beginPath();
       ctx.arc(xe, ye, 1.6, 0, 6.2832);
@@ -489,6 +509,7 @@
 
     // 标签：感染 Top-N
     drawLabels(ctx, t);
+    stillFrame = still ? { hover: R.hover, sel: R.sel, lang: MW.LANG, quality: R.quality } : null;
   };
 
   // 标签候选表缓存：感染数只随 simTick 变化（≤8Hz），无需每帧重建+排序。

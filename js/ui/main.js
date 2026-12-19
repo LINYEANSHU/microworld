@@ -99,6 +99,7 @@
       MW.LANG = l === 'en' ? 'en' : 'zh';
       settings.lang = MW.LANG;
       MW.saveSettings(settings);
+      applyMini();
       if (typeof MW.applyLang === 'function') MW.applyLang();
       MW.UI.fillSetup();
       MW.UI.updateHUD();
@@ -287,6 +288,7 @@
     _prevCureDeployed = !!(world.research && world.research.deployed);
     MW.UI.syncModeAndSound();
     MW.UI.closeDrawer();
+    MW.UI.updateHUD();
   }
 
   // ---------- 主循环（由 driveLoop 统一驱动：RAF 为主、看门狗兜底） ----------
@@ -505,12 +507,13 @@
   function setAidPriority(idx) {
     if (!world) return;
     var okp = MW.setAidPriority(world, idx);
-    if (okp) checkpoint(true);
+    if (okp) { MW.Renderer.onSimTick(world, true); checkpoint(true); }
     MW.UI.toast(okp ? MW.T('aidprio.toast', '已更新援助优先级') : MW.T('aidprio.bad', '无效的区域'), !okp);
   }
 
   function sendRelief(idx) {
     if (!MW.sendRelief(world, idx)) return;
+    MW.Renderer.onSimTick(world, true);
     checkpoint(true);
     MW.UI.toast(MW.T('relief.arrived', '应急补给已送达{r}，医疗承载暂时提升', { r: MW.regionName(idx) }));
   }
@@ -524,6 +527,7 @@
 
   function issueAdvisory(idx) {
     if (!world || !MW.issueAdvisory(world, idx)) return;
+    MW.Renderer.onSimTick(world, true);
     checkpoint(true);
     MW.UI.updateHUD();
     MW.UI.toast(MW.T('directive.advisoryToast', '已向{r}发布公众防护通告：警觉与卫生防护提升', { r: MW.regionName(idx) }));

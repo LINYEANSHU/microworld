@@ -269,9 +269,17 @@
     }
     var w = UI.w; if (!w) return;
     updateDirectiveControls();
-    var tot = w._tot; if (!tot) return;
-    var pop0 = MW.WORLD_POP0;
     $('hud-day').textContent = U.fmtDay(w.day);
+    var spd = document.querySelectorAll('.spd');
+    for (var i = 0; i < spd.length; i++) {
+      var sv = +spd[i].dataset.s;
+      var on = sv === 0 ? UI.hooks.isPaused() : (sv === (w.speedIdx || 1) && !UI.hooks.isPaused());
+      spd[i].classList.toggle('on', on);
+      spd[i].setAttribute('aria-pressed', String(on));
+    }
+    var tot = w._tot;
+    if (!tot) { $('chip-phase').textContent = T('phase.monitor', '监测期'); return; }
+    var pop0 = MW.WORLD_POP0;
     var phase = w.aiPhase || '监测期';
     var phaseKey = w.aiPhase === '恢复期' ? 'Recovery' : w.aiPhase === '遏制期' ? 'Contain' : w.aiPhase === '冲刺期' ? 'Sprint' : 'Watch';
     var infShare = tot.L > 0 ? tot.I / tot.L : 0;
@@ -298,13 +306,6 @@
     $('bar-cure').style.width = (w.research.progress * 100) + '%';
     $('st-aw').querySelector('b').textContent = Math.round((w._awG || 0) * 100) + '%';
     $('st-ap').querySelector('b').textContent = Math.floor(w.ap);
-    var spd = document.querySelectorAll('.spd');
-    for (var i = 0; i < spd.length; i++) {
-      var sv = +spd[i].dataset.s;
-      var on = sv === 0 ? UI.hooks.isPaused() : (sv === (w.speedIdx || 1) && !UI.hooks.isPaused());
-      spd[i].classList.toggle('on', on);
-      spd[i].setAttribute('aria-pressed', String(on));
-    }
   };
 
   // ---------- 新闻带 & 刚才发生 ----------
@@ -378,7 +379,7 @@
     UI.sel = id;
     if (MW.Renderer) MW.Renderer.sel = id;
     if (id >= 0) UI.openDrawer('region');
-    renderTab();
+    else renderTab();
   };
   UI.hover = function (id, x, y) {
     var tip = $('tooltip');
@@ -418,7 +419,7 @@
   function renderRegion(body) {
     body.innerHTML = '';
     if (UI.sel < 0) {
-      body.appendChild(el('p', 'dim', T('drawer.clickHint', '点击地图上的区域查看详情。<br><br>提示：滚轮缩放，拖拽平移。')));
+      body.appendChild(el('p', 'dim', T('drawer.clickHint', '点击地图上的区域查看详情。<br><br>拖动地图或在地图上按方向键平移。用滚轮或 + / − 缩放，按 R 复位。')));
       return;
     }
     var rd = MW.REGIONS[UI.sel], r = UI.w.regions[UI.sel];
@@ -969,9 +970,16 @@
     document.querySelectorAll('.lens-btn').forEach(function (b) {
       b.onclick = function () { UI.setLens(b.dataset.lens); };
     });
-    $('btn-reset-view').onclick = function () {
-      if (MW.Renderer && typeof MW.Renderer.resetView === 'function') MW.Renderer.resetView();
-    };
+    function zoomMap(factor) {
+      var r = MW.Renderer, drawer = $('drawer');
+      var width = r.W > 600 ? r.W - drawer.offsetWidth : r.W;
+      r.zoomAt(factor, width / 2, r.H / 2);
+      r.hover = -1;
+      UI.hover(-1, 0, 0);
+    }
+    $('btn-zoom-in').onclick = function () { zoomMap(1.25); };
+    $('btn-zoom-out').onclick = function () { zoomMap(1 / 1.25); };
+    $('btn-reset-view').onclick = function () { MW.Renderer.resetView(); };
     $('btn-grant-hud').onclick = function () {
       if (UI.hooks.grantResearch) UI.hooks.grantResearch();
     };
@@ -990,12 +998,25 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { $('menu-pop').classList.add('hidden'); $('pop-settings').classList.add('hidden'); }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if ((e.target === $('map') || e.target.closest('.map-zoom')) && e.key.indexOf('Arrow') === 0) {
+        e.preventDefault();
+        var r = MW.Renderer;
+        r._animView = null;
+        r.view.x += e.key === 'ArrowLeft' ? 48 : e.key === 'ArrowRight' ? -48 : 0;
+        r.view.y += e.key === 'ArrowUp' ? 48 : e.key === 'ArrowDown' ? -48 : 0;
+        r.needStatic = true;
+        r.hover = -1;
+        UI.hover(-1, 0, 0);
+        return;
+      }
+      if (!$('screen-game').classList.contains('hidden') && !e.target.closest('input, textarea, select') && !e.target.isContentEditable) {
+        if (e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); zoomMap(e.key === '-' ? 1 / 1.25 : 1.25); return; }
+        if (e.key === 'r' || e.key === 'R') { MW.Renderer.resetView(); return; }
+      }
       if (e.target.closest('input, textarea, select, button, [role="button"]') || e.target.isContentEditable) return;
       if (e.key === ' ' && UI.hooks.togglePause) { e.preventDefault(); UI.hooks.togglePause(); }
       if (e.key >= '1' && e.key <= '4' && UI.hooks.setSpeed) UI.hooks.setSpeed([1, 2, 4, 8][+e.key - 1]);
-      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !$('screen-game').classList.contains('hidden')) {
-        if (MW.Renderer && typeof MW.Renderer.resetView === 'function') MW.Renderer.resetView();
-      }
     });
     document.querySelectorAll('.spd').forEach(function (b) {
       b.onclick = function () { if (UI.hooks.setSpeed) UI.hooks.setSpeed(+b.dataset.s); };
