@@ -1,54 +1,118 @@
-# MicroWorld
+<div align="center">
 
-**[Play on GitHub Pages](https://linyeanshu.github.io/microworld/)** · [简体中文](README.zh-CN.md) · [Run locally](#run-locally) · [Windows v1.0.0](#windows-v100)
+# MicroWorld · Global Crisis & Containment Strategy Simulator
 
-<img src="./assets/readme/hero-en.svg" width="100%" alt="MicroWorld map illustration. An amber ring marks Dekkan as the priority for aid among 80 fictional regions.">
+**80 Fictional Regions Running Autonomously — Live Map Lenses, Timeline Tracking, Emergency Aid & Shareable Seeded Scenarios**
 
-A flood hits Dekkan. Do you send emergency supplies now or save them for a research grant? In this single-player simulation, 80 fictional regions carry on with or without your help. Leave the map running, then follow a headline to see what changed.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Play_MicroWorld-d97706?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linyeanshu.github.io/microworld/)
+[![Windows v1.1.0](https://img.shields.io/badge/Windows_x64-v1.1.0_Portable-0078d4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LINYEANSHU/microworld/releases/tag/windows-v1.1.0)
+[![CI](https://img.shields.io/github/actions/workflow/status/LINYEANSHU/microworld/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/LINYEANSHU/microworld/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
 
-## Follow your first story
+**English** · [简体中文](README.zh-CN.md) · [Releases](https://github.com/LINYEANSHU/microworld/releases) · [Windows Desktop v1.1.0](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)
 
-1. Choose **One-Click Observation** or pick the **First Tide** scenario. If the title screen opens in Chinese, select **EN** first.
-2. Click the news ticker to open **Timeline**. Pick a report marked **⌖** to focus the map and open its region. You can also click a dot directly.
-3. Switch from **Infections** to **Alert & Closures** to see closed routes in red. In **Medical & Aid**, select **Set priority aid** in the region panel. An amber ring marks your choice.
-4. Spend from the shared stockpile with **Send emergency supplies** or **Grant**, or just keep watching. Filter **Timeline** by **Aid** and compare the dates with the charts in **Trends**.
+<br />
 
-All figures and events are fictional. The game makes no real-world forecasts.
+<a href="https://linyeanshu.github.io/microworld/">
+  <img src="assets/readme/hero-en.svg" alt="MicroWorld — World map showing 80 fictional regions with priority aid highlighted" width="100%" />
+</a>
 
-## Map and time controls
+<br />
 
-| Action | Controls |
+**[▶ Play Live in Browser](https://linyeanshu.github.io/microworld/)** &nbsp;·&nbsp; **[⬇ Download Windows x64 v1.1.0](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)**
+
+</div>
+
+---
+
+> [!TIP]
+> **What's New in `v1.1.0`:** Three switchable map lenses (**Infections**, **Alert & Closures**, **Medical & Aid**), clickable news-to-map timeline jump (`⌖`), route caching & redraw-on-change low-power mode, accessible keyboard zoom/pan, scenario cards & shareable seed links, ending summary PNG cards, resilient checkpoint recovery, and an updated portable Windows x64 desktop build.
+
+## ✨ Highlights
+
+| Capability | What You Get |
 | --- | --- |
-| Pan | Drag, or focus the map and use the arrow keys |
-| Zoom / reset | Mouse wheel, **+** and **−** buttons or keys · **Reset** or `R` |
-| Pause / resume | `Space` or the pause button |
-| 1× / 2× / 4× / 8× | `1` / `2` / `3` / `4` or the speed buttons |
+| **Autonomous 80-Region World** | A flood hits Dekkan — send emergency supplies now or save them for a research grant? Leave the map running and watch 80 interconnected fictional regions evolve with or without your intervention. |
+| **Three Tactical Map Lenses** | Switch instantaneously between **Infections**, **Alert & Closures** (closed routes in crimson), and **Medical & Aid** (mark priority aid targets with an amber ring). |
+| **News-to-Map Timeline** | Click the live news ticker to open **Timeline**, jump directly to any headline marked `⌖`, filter by **Aid**, and correlate every intervention against **Trends** charts. |
+| **Shareable Seeds & Ending Postcards** | Copy a seed link carrying scenario, anomaly, and RNG seed so friends start on the exact same crisis; export a clean PNG summary card at the end of a run. |
+| **Zero-Build, Low-Power & Portable** | Pure HTML/CSS/JS with zero build step, **Quality → Low (redraw on change)** for quiet background running, full reduced-motion support, and a standalone **Windows x64 `v1.1.0`** desktop app. |
 
-**Menu → Settings** lets you switch between English and Chinese. Pick **Quality → Low (redraw on change)** to skip redraws while the map is still. The map also respects the system’s reduced-motion preference.
+> *All regions, statistics, and events are purely fictional and do not model or forecast real-world situations.*
 
-## Keep a world or share its beginning
+---
 
-The game autosaves locally every 45 seconds while running. On return, it catches up for up to eight hours by default. Pause before leaving to hold the current date.
+## 🎮 Follow Your First Story (60 Seconds)
 
-- **Resume elsewhere** with **Menu → Export save (file)**. Import the JSON from the same menu in the other browser or app. Local files, web addresses and browser profiles can have separate saves.
-- **Start again** with **Trends → Copy Seed Link**. The link carries the scenario, anomaly and seed. Use the web version for a link others can open. At the end of a round, save the summary card as a PNG.
+1. Open **[MicroWorld](https://linyeanshu.github.io/microworld/)** and pick **One-Click Observation** or the **First Tide** scenario (switch **EN / 中文** on the title screen or under **Menu → Settings**).
+2. Click the bottom news ticker to open **Timeline**, and select any headline marked **⌖** to focus the map directly on the event.
+3. Switch lenses from **Infections** → **Alert & Closures** → **Medical & Aid**, then click **Set priority aid** on a region to mark it with an amber ring.
+4. Allocate your shared stockpile between **Send emergency supplies** and **Grant** — or simply observe — then compare outcomes in **Trends**.
 
-## Run locally
+---
 
-Download or clone the repository and open `index.html` in a browser. No install or build is required. For a local HTTP server, run this from the repository root with Node.js and open [127.0.0.1:8391](http://127.0.0.1:8391/).
+## 📦 Quick Start
 
-```sh
+### Option 1 — Portable Windows x64 Desktop (`v1.1.0`)
+
+1. Download **[microworld-windows-x64.zip (`windows-v1.1.0`)](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)**.
+2. Extract the entire archive and launch **`MicroWorld.exe`**.
+
+### Option 2 — Run Locally in Any Browser
+
+Open `index.html` directly after cloning (zero install, zero build), or serve with Node.js:
+
+```bash
+git clone https://github.com/LINYEANSHU/microworld.git
+cd microworld
 node tools/serve.js
 ```
 
-On Windows, `启动微疫世界.bat` launches the browser version in a separate Edge or Chrome profile with GPU acceleration and WebGL disabled.
+Open **http://127.0.0.1:8391/**. On Windows, `启动微疫世界.bat` launches a dedicated Edge/Chrome profile with GPU acceleration disabled if needed.
 
-## Windows v1.0.0
+---
 
-[Download the portable x64 ZIP](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.0.0/microworld-windows-x64.zip) · [Release notes](https://github.com/LINYEANSHU/microworld/releases/tag/windows-v1.0.0)
+## ⌨️ Controls & Saves
 
-This older build predates the three map views, news-to-map navigation and keyboard zoom and pan. Use the current source for the controls above. To play v1.0.0, extract the entire ZIP, keep the folder together and run `MicroWorld\MicroWorld.exe`.
+| Action | Controls |
+| --- | --- |
+| Pan map | Drag, or focus the map and press arrow keys |
+| Zoom / reset view | Mouse wheel, `+` / `−` buttons or keys · `R` or **Reset** |
+| Pause / resume | `Space` or pause button |
+| Simulation speed (`1×` / `2×` / `4×` / `8×`) | `1` / `2` / `3` / `4` or speed buttons |
 
-## License and credits
+- **Autosave & Catch-Up:** Saves automatically every 45 seconds and catches up for up to 8 hours when you return (pause before leaving to freeze the date).
+- **Cross-Device Transfer:** Use **Menu → Export save (file)** / **Import** JSON to move worlds between browser profiles and the Windows desktop app.
 
-[MIT](LICENSE) © LINYEANSHU. The game and cover use simplified public-domain [Natural Earth](https://www.naturalearthdata.com/) coastlines via [world-atlas](https://github.com/topojson/world-atlas) (MIT). [Asset credits](docs/资源来源.md) · [CI](https://github.com/LINYEANSHU/microworld/actions/workflows/ci.yml)
+---
+
+## 🖼️ Interface Gallery
+
+<details>
+<summary>Expand desktop, Windows app, and mobile views</summary>
+
+<br />
+
+**Windows x64 Desktop App**
+
+![MicroWorld Windows desktop app](assets/readme/windows-desktop.webp)
+
+**Browser Desktop View**
+
+![MicroWorld browser desktop view](assets/readme/current-desktop.png)
+
+**Mobile View**
+
+<img src="assets/readme/current-mobile.png" width="360" alt="MicroWorld mobile view" />
+
+</details>
+
+---
+
+## Contributors
+
+- [LINYEANSHU](https://github.com/LINYEANSHU)
+
+## License & Credits
+
+[MIT](LICENSE) © 2026 LINYEANSHU. Simplified coastlines derive from public-domain [Natural Earth](https://www.naturalearthdata.com/) via [world-atlas](https://github.com/topojson/world-atlas) (MIT). See [Asset credits](docs/资源来源.md).

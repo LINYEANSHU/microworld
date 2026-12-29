@@ -1,54 +1,118 @@
+<div align="center">
+
 # 微疫世界 · MicroWorld
 
-**[在 GitHub Pages 上玩](https://linyeanshu.github.io/microworld/)** · [English](README.md) · [本地运行](#本地运行) · [Windows v1.0.0](#windows-v100)
+**80 个自主运转的虚构区域 — 三视角战术地图、新闻定位时间线、应急援助调度与可分享种子开局**
 
-<img src="./assets/readme/hero.svg" width="100%" alt="微疫世界地图示意图。琥珀色圆环标出了 80 个虚构区域中获得优先援助的德干原。">
+[![在线试玩](https://img.shields.io/badge/在线试玩-开始观察-d97706?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linyeanshu.github.io/microworld/)
+[![Windows v1.1.0](https://img.shields.io/badge/Windows_x64-v1.1.0_便携版-0078d4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LINYEANSHU/microworld/releases/tag/windows-v1.1.0)
+[![CI](https://img.shields.io/github/actions/workflow/status/LINYEANSHU/microworld/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/LINYEANSHU/microworld/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
 
-德干原遭遇洪水。手里的补给，是现在就送过去，还是留给下一笔科研拨款？在这款单人观察模拟游戏里，80 个虚构区域会自行运转。你可以把地图放在桌边，回来时顺着一条新闻看看世界发生了什么。
+[English](README.md) · **简体中文** · [版本发布](https://github.com/LINYEANSHU/microworld/releases) · [下载 Windows x64 v1.1.0](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)
 
-## 第一局，跟着新闻看地图
+<br />
 
-1. 点 **「一键开始观察」**，也可以直接选 **「初潮」** 场景。
-2. 点击底部新闻带打开 **「时间线」**。选一条带 **⌖** 的新闻，地图会移到事发地点并展开区域详情。也可以直接点地图上的圆点。
-3. 从 **「感染」** 切到 **「警觉封锁」**，红线标出了封锁的路线。切到 **「医疗援助」**，在区域详情中点 **「设为优先援助」**，该区域就会多一圈琥珀色标记。
-4. **「派送应急补给」** 和 **「科研拨款」** 共用一份库存。你可以选一项，也可以继续旁观。事后在 **「时间线」** 里筛选 **「援助」**，对照 **「趋势」** 曲线看当时的变化。
+<a href="https://linyeanshu.github.io/microworld/">
+  <img src="assets/readme/hero.svg" alt="微疫世界地图示意图：80 个虚构区域与优先援助高亮标记" width="100%" />
+</a>
 
-所有数据和事件均为游戏虚构，不用于现实预测。
+<br />
 
-## 地图与时间控制
+**[▶ 浏览器在线试玩](https://linyeanshu.github.io/microworld/)** &nbsp;·&nbsp; **[⬇ 下载 Windows x64 v1.1.0](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)**
 
-| 操作 | 方式 |
+</div>
+
+---
+
+> [!TIP]
+> **`v1.1.0` 更新亮点：** 三套可切换地图视角（**感染** / **警觉封锁** / **医疗援助**）、新闻带一键定位地图（`⌖`）、航线缓存与按需重绘低功耗模式、无障碍键盘缩放平移、情景卡片与可分享种子链接、结局复盘 PNG 卡片、存档异常容错恢复，以及同步更新的 **Windows x64 `v1.1.0` 便携桌面版**。
+
+## ✨ 核心亮点
+
+| 特性 | 实际体验 |
 | --- | --- |
-| 平移 | 拖动地图，或让地图获得焦点后按方向键 |
-| 缩放与复位 | 滚轮、**＋** 和 **−** 按钮或键盘加减键，按 `R` 或点「复位」还原视角 |
-| 暂停与继续 | 空格键或暂停按钮 |
-| 1× / 2× / 4× / 8× | 数字键 `1` / `2` / `3` / `4` 或相应倍速按钮 |
+| **80 区域自主演化** | 德干原遭遇洪水，手里的补给是立刻派发还是留作科研拨款？把地图挂在桌边，80 个虚构区域会自行运转，随时顺着新闻回溯变化。 |
+| **三视角战术地图** | 一键切换**感染**、**警觉封锁**（红线高亮封锁航线）与**医疗援助**（为重点区域标上琥珀色优先援助环）。 |
+| **新闻联动时间线** | 点击底部新闻带打开**时间线**，任选带 `⌖` 的新闻直接聚焦事发区域，按「援助」筛选并与**趋势**曲线对照验证。 |
+| **种子分享与结局卡片** | 复制包含场景、异常与随机种子的链接让朋友体验同一个开局；局末可导出精致的 PNG 复盘卡片。 |
+| **零构建、低功耗 + 便携版** | 纯原生前端无需编译；开启「画质 → 最低（按需重绘）」或系统减少动态效果即可极低占用挂机，并附带 **Windows x64 `v1.1.0`** 便携应用。 |
 
-开始屏或 **「菜单 → 设置」** 均可切换中英文。把画质调到 **「最低（按需重绘）」**，地图静止时就会跳过重复绘制。开启系统的「减少动态效果」也会启用按需重绘。
+> *所有区域、数据与事件均为虚构模拟，不用于任何现实预测。*
 
-## 接着玩，或分享同一个开局
+---
 
-运行时每 45 秒自动存档。离开后再回来，游戏默认最多补算 8 小时。想把时间停在离开那天，先按暂停。
+## 🎮 60 秒第一局：跟着新闻看地图
 
-- **换设备继续玩**。在「菜单」中选择「导出存档（文件）」，换到其他浏览器或桌面版后，从同一菜单导入 JSON。本地文件、网址和不同浏览器配置的存档空间可能各自独立。
-- **从头再来**。在「趋势」中点「复制种子链接」，链接会带上场景、异常和种子。分享给朋友时请使用网页版生成链接。结局时还可以把复盘卡片保存为 PNG。
+1. 打开 **[微疫世界](https://linyeanshu.github.io/microworld/)**，点击「一键开始观察」或选择「初潮」场景。
+2. 点击底部新闻带打开「时间线」，任选一条带 **⌖** 的新闻，地图将自动平移聚焦并展开该区域详情。
+3. 在顶部切换「感染」→「警觉封锁」→「医疗援助」，并在目标区域点击「设为优先援助」点亮琥珀色标记。
+4. 在「派送应急补给」与「科研拨款」之间权衡库存，或静观其变，随时在「趋势」中复盘曲线。
 
-## 本地运行
+---
 
-下载或克隆仓库后，直接用浏览器打开 `index.html`，无需安装依赖或构建。也可以在仓库根目录用 Node.js 启动本地服务，再访问 [127.0.0.1:8391](http://127.0.0.1:8391/)。
+## 📦 快速开始
 
-```sh
+### 方式一：下载 Windows x64 便携版（`v1.1.0`）
+
+1. 下载 **[microworld-windows-x64.zip（`windows-v1.1.0`）](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.1.0/microworld-windows-x64.zip)**。
+2. 完整解压文件夹，双击运行 **`MicroWorld.exe`**。
+
+### 方式二：浏览器本地运行
+
+克隆仓库后直接用浏览器打开 `index.html`（零依赖、免构建），或使用 Node.js 启动本地服务：
+
+```bash
+git clone https://github.com/LINYEANSHU/microworld.git
+cd microworld
 node tools/serve.js
 ```
 
-Windows 下可双击 `启动微疫世界.bat`。它会用独立的 Edge 或 Chrome 配置打开浏览器版，并关闭 GPU 加速和 WebGL。
+访问 **http://127.0.0.1:8391/**。Windows 也可双击 `启动微疫世界.bat` 以独立配置启动浏览器。
 
-## Windows v1.0.0
+---
 
-[下载 x64 便携版 ZIP](https://github.com/LINYEANSHU/microworld/releases/download/windows-v1.0.0/microworld-windows-x64.zip) · [发布说明](https://github.com/LINYEANSHU/microworld/releases/tag/windows-v1.0.0)
+## ⌨️ 地图与时间控制
 
-这是较早发布的版本，尚无三种地图视角、新闻定位和键盘缩放平移功能。要体验上文的操作，请运行当前源码。使用旧版时请完整解压 ZIP，保留整个文件夹，再运行 `MicroWorld\MicroWorld.exe`。
+| 操作 | 方式 |
+| --- | --- |
+| 平移地图 | 鼠标拖动，或聚焦地图后按方向键 |
+| 缩放与复位 | 滚轮、`+` / `−` 按钮或键盘加减键，`R` 或「复位」还原 |
+| 暂停与继续 | `Space` 或暂停按钮 |
+| 调速（`1×` / `2×` / `4×` / `8×`） | 数字键 `1` / `2` / `3` / `4` 或倍速按钮 |
 
-## 许可与来源
+- **自动存档与离线补算：** 运行时每 45 秒自动保存，离开后默认最多补算 8 小时；如需定格时间，离开前先按暂停。
+- **跨设备迁移：** 通过「菜单 → 导出存档（文件）」/「导入」JSON 在浏览器与 Windows 桌面版间迁移。
 
-代码采用 [MIT 许可](LICENSE)，版权归 LINYEANSHU 所有。游戏和封面的海岸线均取自 [Natural Earth](https://www.naturalearthdata.com/) 公有领域数据，经 [world-atlas](https://github.com/topojson/world-atlas)（MIT）简化重绘。[资源来源](docs/资源来源.md) · [持续集成](https://github.com/LINYEANSHU/microworld/actions/workflows/ci.yml)
+---
+
+## 🖼️ 界面预览
+
+<details>
+<summary>展开查看桌面版、浏览器端与移动端视图</summary>
+
+<br />
+
+**Windows x64 便携桌面版**
+
+![微疫世界 Windows 桌面版](assets/readme/windows-desktop.webp)
+
+**浏览器桌面端**
+
+![微疫世界浏览器界面](assets/readme/current-desktop.png)
+
+**移动端视图**
+
+<img src="assets/readme/current-mobile.png" width="360" alt="微疫世界移动端视图" />
+
+</details>
+
+---
+
+## 贡献者
+
+- [LINYEANSHU](https://github.com/LINYEANSHU)
+
+## 许可与致谢
+
+代码采用 [MIT 许可](LICENSE) © 2026 LINYEANSHU。简化海岸线源自公有领域 [Natural Earth](https://www.naturalearthdata.com/)（经 [world-atlas](https://github.com/topojson/world-atlas)，MIT）。详见 [资源来源](docs/资源来源.md)。
